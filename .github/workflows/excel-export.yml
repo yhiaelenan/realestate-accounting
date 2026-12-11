@@ -1,0 +1,33 @@
+# كل يوم الساعة 11 بالليل بتوقيت مصر: ملف Excel فيه كل البيانات (شيت لكل جدول)
+# بيتبعت على الإيميل، وبيتحفظ كمان في GitHub 90 يوم.
+name: Daily Excel export
+
+on:
+  schedule:
+    - cron: '7 21 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "psycopg[binary]" openpyxl
+      - name: Build and email Excel file
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+          OUT_DIR: out
+        run: |
+          mkdir out
+          python scripts/export_excel.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: excel-${{ github.run_id }}
+          path: out/*.xlsx
+          retention-days: 90

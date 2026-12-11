@@ -78,8 +78,17 @@ flutter build web --release --dart-define-from-file=env.json
 | `SUPABASE_ANON_KEY` | Project Settings > API > anon public key |
 | `SUPABASE_DB_URL` | زرار **Connect** فوق > **Session pooler** > انسخ الـ URI وحط فيه كلمة سر قاعدة البيانات |
 
+ولو عايز ملف Excel يوصلك على الإيميل كل يوم، ضيف كمان:
+
+| الاسم | منين |
+|---|---|
+| `GMAIL_USER` | إيميل Gmail اللي هيبعت الملف |
+| `GMAIL_APP_PASSWORD` | حساب Google ده > Security > 2-Step Verification (لازم تكون شغالة) > **App passwords** > اعمل واحد |
+| `REPORT_TO` | الإيميلات اللي هتستلم، مفصولة بفاصلة |
+
 بعد كده:
 - **Keep Supabase awake** بيشتغل كل يومين.
-- **Daily database backup** بياخد نسخة كل يوم وبيحفظها 30 يوم، وتنزّلها من تبويب **Actions**.
+- **Daily database backup** بياخد نسخة كاملة كل يوم وبيحفظها 30 يوم، ودي اللي بنرجّع منها قاعدة البيانات لو حصل أي حاجة.
+- **Daily Excel export** بيعمل كل يوم الساعة 11 بالليل ملف Excel فيه شيت لكل جدول، وبيبعته على الإيميل، وبيحفظه 90 يوم في تبويب **Actions**. الملف بيتفتح في Excel و Numbers.
 
 جرّب الاتنين أول مرة بإيدك: من **Actions** اختار الـ workflow ودوس **Run workflow**.

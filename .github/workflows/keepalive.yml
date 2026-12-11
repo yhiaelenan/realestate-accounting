@@ -1,0 +1,24 @@
+# بيبعت طلب بسيط لقاعدة البيانات كل يومين،
+# علشان مشروع Supabase المجاني ميتوقفش لو البرنامج متفتحش أسبوع (إجازات مثلًا).
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '17 6 */2 * *'   # كل يومين الساعة 8:17 الصبح بتوقيت مصر
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/projects?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "HTTP $code"
+          test "$code" = "200"

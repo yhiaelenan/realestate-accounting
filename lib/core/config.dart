@@ -1,0 +1,10 @@
+/// بيانات الاتصال بـ Supabase بتتقري وقت التشغيل من env.json
+/// (flutter run --dart-define-from-file=env.json)
+/// علشان المفاتيح متتكتبش جوه الكود ومتترفعش على GitHub.
+class AppConfig {
+  static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
+  static bool get isConfigured =>
+      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+}

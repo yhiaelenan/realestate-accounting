@@ -1,0 +1,18 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+.idea/
+.DS_Store
+
+# مفاتيح Supabase — متترفعش أبدًا
+env.json
+
+# نسخ قاعدة البيانات الاحتياطية لو اتنزلت يدوي
+*.sql.gz
+backups/

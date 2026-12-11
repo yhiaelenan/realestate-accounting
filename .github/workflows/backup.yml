@@ -1,0 +1,34 @@
+# نسخة احتياطية كاملة من قاعدة البيانات كل يوم بالليل (مجانًا).
+# النسخ بتتحفظ كـ Artifacts في GitHub لمدة 30 يوم،
+# وتقدر تنزّل أي نسخة من: Actions > Daily database backup > اختار اليوم > Artifacts
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: '23 0 * * *'   # كل يوم الساعة 2:23 بالليل بتوقيت مصر
+  workflow_dispatch: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy -f backup/data.sql
+          ls -la backup
+          test -s backup/schema.sql
+
+      - name: Save backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: backup/
+          retention-days: 30

@@ -257,3 +257,13 @@ create policy units_delete on public.units
 -- سجل التعديلات: المراجع يقرا بس، ومفيش أي policy للكتابة
 create policy audit_select on public.audit_log
   for select to authenticated using (public.is_reviewer());
+
+-- =====================================================================
+-- صلاحيات الوصول للجداول (الـ RLS فوق بيحدد الصفوف)
+-- =====================================================================
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.audit_log to authenticated;
+grant select, insert, update, delete on public.projects, public.units to authenticated;
+grant execute on function public.is_reviewer() to authenticated;
+-- علشان مهمة "Keep Supabase awake": الطلب بيوصل لقاعدة البيانات، والـ RLS بيرجّع صفر صفوف
+grant select on public.projects to anon;

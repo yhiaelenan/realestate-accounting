@@ -1,0 +1,62 @@
+# بيبني نسخة الويب من التطبيق مع كل تعديل، وبينشرها على GitHub Pages:
+# https://yhiaelenan.github.io/realestate-accounting/
+# (لازم مرة واحدة: Settings > Pages > Source: GitHub Actions)
+name: Build web app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # الـ anon key مفتاح عام ومتعمل علشان يتحط جوه التطبيق؛ الحماية من الـ RLS في قاعدة البيانات
+  SUPABASE_URL: https://ibmyqsrojrpwvtznoihd.supabase.co
+  SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlibXlxc3JvanJwd3Z0em5vaWhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDk0OTgsImV4cCI6MjExMjU4NTQ5OH0.0fNOF1vBUaL-P9jflcRjhBaefLLsdq_TEDNHaOxPPV0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - name: Create web platform folder
+        run: |
+          flutter create . --platforms=web --org com.realestate --project-name real_estate_accounting
+          rm -f test/widget_test.dart   # ملف تجريبي بيعمله flutter create ومش بتاعنا
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Test
+        run: flutter test
+      - name: Build
+        run: >
+          flutter build web --release
+          --base-href "/${{ github.event.repository.name }}/"
+          --dart-define=SUPABASE_URL=$SUPABASE_URL
+          --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

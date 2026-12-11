@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 # 1) فولدرات المنصات (مش بيلمس lib ولا pubspec)
 if [ ! -d android ] || [ ! -d web ]; then
   flutter create . --platforms=android,web --org com.realestate --project-name real_estate_accounting
+  rm -f test/widget_test.dart
 fi
 
 # 2) صلاحية النت لنسخة الـ release على أندرويد

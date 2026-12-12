@@ -45,6 +45,7 @@ jobs:
         run: >
           flutter build web --release
           --base-href "/${{ github.event.repository.name }}/"
+          --pwa-strategy=none
           --dart-define=SUPABASE_URL=$SUPABASE_URL
           --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
       - uses: actions/upload-pages-artifact@v3

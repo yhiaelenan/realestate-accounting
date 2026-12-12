@@ -16,3 +16,8 @@ env.json
 # نسخ قاعدة البيانات الاحتياطية لو اتنزلت يدوي
 *.sql.gz
 backups/
+
+# مفتاح توقيع الأندرويد — متترفعش أبدًا
+android/key.properties
+*.jks
+*.keystore

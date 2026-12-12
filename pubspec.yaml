@@ -1,7 +1,7 @@
 name: real_estate_accounting
 description: "برنامج حسابات العقارات — مبيعات وأقساط ومقاولين وخزنة مع نظام مراجعة."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.5.0
@@ -19,6 +19,8 @@ dependencies:
   archive: ^4.7.1
   share_plus: ^13.3.1
   web: ^1.1.2
+  http: ^1.7.0
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

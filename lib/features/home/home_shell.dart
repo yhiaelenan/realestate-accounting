@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/update_checker.dart';
+import '../../core/version.dart';
 import '../auth/data/user_profile.dart';
 import '../auth/logic/auth_cubit.dart';
 import '../parties/data/parties_repository.dart';
@@ -32,6 +34,14 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkForUpdate(context);
+    });
+  }
 
   /// بيروح لتاب ويحدّث بياناته
   void _go(BuildContext context, int i) {
@@ -190,6 +200,8 @@ class _MorePage extends StatelessWidget {
               onTap: () => context.read<AuthCubit>().signOut(),
             ),
           ),
+          const SizedBox(height: 16),
+          const Text('حسابات أجياد • نسخة $appVersion', textAlign: TextAlign.center, style: TextStyle(color: Colors.black38, fontSize: 12)),
         ],
       ),
     );

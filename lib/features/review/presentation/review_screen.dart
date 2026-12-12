@@ -11,6 +11,9 @@ import '../../sales/data/sales_models.dart';
 import '../../sales/data/sales_repository.dart';
 import '../../sales/presentation/contract_form_screen.dart';
 import '../../sales/presentation/customer_form_screen.dart';
+import '../../treasury/data/treasury_models.dart';
+import '../../treasury/data/treasury_repository.dart';
+import '../../treasury/presentation/txn_form_screen.dart';
 import '../logic/review_cubit.dart';
 
 /// شاشة المراجع: كل اللي مستني موافقة في مكان واحد
@@ -53,6 +56,7 @@ class ReviewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final repo = context.read<ProjectsRepository>();
     final sales = context.read<SalesRepository>();
+    final treasury = context.read<TreasuryRepository>();
     return Scaffold(
       appBar: AppBar(title: const Text('المراجعة')),
       body: BlocBuilder<ReviewCubit, ReviewState>(
@@ -194,6 +198,37 @@ class ReviewScreen extends StatelessWidget {
                       onApprove: () => _approve(context, 'payments', p.id),
                       onReject: () => _reject(context, 'payments', p.id),
                       onEdit: null,
+                    ),
+                ],
+                if (state.txns.isNotEmpty) ...[
+                  _SectionTitle('حركات الخزنة (${state.txns.length})'),
+                  for (final t in state.txns)
+                    _ReviewCard(
+                      kind: t.kind.label,
+                      title: '${formatMoney(t.amount)}${t.kind == TxnKind.transfer ? '' : ' • ${t.category ?? ''}'}',
+                      lines: [
+                        t.kind == TxnKind.transfer
+                            ? 'من ${t.accountName} إلى ${t.toAccountName}'
+                            : '${t.kind == TxnKind.expense ? 'من' : 'في'} ${t.accountName}${t.projectName == null ? '' : ' • مشروع ${t.projectName}'}',
+                        '${formatDate(t.date)}${(t.description ?? '').isEmpty ? '' : ' • ${t.description}'}',
+                      ],
+                      by: t.creatorName,
+                      onApprove: () => _approve(context, 'transactions', t.id),
+                      onReject: () => _reject(context, 'transactions', t.id),
+                      onEdit: () async {
+                        final accounts = await treasury.fetchAccounts();
+                        if (!context.mounted) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => TxnFormScreen(
+                              accounts: accounts.where((a) => a.isActive).toList(),
+                              txn: t,
+                              onSave: _saver(context, (d) => treasury.updateTxn(t.id, d)),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ],

@@ -11,6 +11,9 @@ import '../review/presentation/review_screen.dart';
 import '../sales/data/sales_repository.dart';
 import '../sales/logic/sales_cubits.dart';
 import '../sales/presentation/customers_screen.dart';
+import '../treasury/data/treasury_repository.dart';
+import '../treasury/logic/treasury_cubit.dart';
+import '../treasury/presentation/treasury_screen.dart';
 
 /// الشاشة الرئيسية بعد الدخول: تابات تحت حسب دور المستخدم
 class HomeShell extends StatefulWidget {
@@ -28,6 +31,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final repo = context.read<ProjectsRepository>();
     final sales = context.read<SalesRepository>();
+    final treasury = context.read<TreasuryRepository>();
     final isReviewer = widget.user.isReviewer;
 
     return RepositoryProvider.value(
@@ -36,12 +40,14 @@ class _HomeShellState extends State<HomeShell> {
         providers: [
           BlocProvider(create: (_) => ProjectsCubit(repo)..load()),
           BlocProvider(create: (_) => CustomersCubit(sales)..load()),
-          if (isReviewer) BlocProvider(create: (_) => ReviewCubit(repo, sales)..load()),
+          BlocProvider(create: (_) => TreasuryCubit(treasury)..load()),
+          if (isReviewer) BlocProvider(create: (_) => ReviewCubit(repo, sales, treasury)..load()),
         ],
         child: Builder(builder: (context) {
           final pages = <Widget>[
             const ProjectsScreen(),
             const CustomersScreen(),
+            const TreasuryScreen(),
             if (isReviewer) const ReviewScreen(),
             _AccountPage(user: widget.user),
           ];
@@ -54,7 +60,8 @@ class _HomeShellState extends State<HomeShell> {
                 // تحديث البيانات لما يرجع للتاب
                 if (i == 0) context.read<ProjectsCubit>().load();
                 if (i == 1) context.read<CustomersCubit>().load();
-                if (isReviewer && i == 2) context.read<ReviewCubit>().load();
+                if (i == 2) context.read<TreasuryCubit>().load();
+                if (isReviewer && i == 3) context.read<ReviewCubit>().load();
               },
               destinations: [
                 const NavigationDestination(
@@ -66,6 +73,11 @@ class _HomeShellState extends State<HomeShell> {
                   icon: Icon(Icons.people_outline),
                   selectedIcon: Icon(Icons.people),
                   label: 'العملاء',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.account_balance_wallet_outlined),
+                  selectedIcon: Icon(Icons.account_balance_wallet),
+                  label: 'الخزنة',
                 ),
                 if (isReviewer)
                   NavigationDestination(

@@ -12,6 +12,7 @@ import 'features/auth/presentation/login_screen.dart';
 import 'features/home/home_shell.dart';
 import 'features/projects/data/projects_repository.dart';
 import 'features/sales/data/sales_repository.dart';
+import 'features/treasury/data/treasury_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,10 +20,12 @@ Future<void> main() async {
   if (AppConfig.demo) {
     final session = DemoSession();
     final projects = DemoProjectsRepository(session);
+    final sales = DemoSalesRepository(session, projects);
     runApp(App(
       auth: DemoAuthRepository(session),
       projects: projects,
-      sales: DemoSalesRepository(session, projects),
+      sales: sales,
+      treasury: DemoTreasuryRepository(session, sales),
     ));
     return;
   }
@@ -42,6 +45,7 @@ Future<void> main() async {
     auth: AuthRepository(client),
     projects: ProjectsRepository(client),
     sales: SalesRepository(client),
+    treasury: TreasuryRepository(client),
   ));
 }
 
@@ -49,7 +53,8 @@ class App extends StatelessWidget {
   final AuthRepository auth;
   final ProjectsRepository projects;
   final SalesRepository sales;
-  const App({super.key, required this.auth, required this.projects, required this.sales});
+  final TreasuryRepository treasury;
+  const App({super.key, required this.auth, required this.projects, required this.sales, required this.treasury});
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +63,7 @@ class App extends StatelessWidget {
         RepositoryProvider<AuthRepository>.value(value: auth),
         RepositoryProvider<ProjectsRepository>.value(value: projects),
         RepositoryProvider<SalesRepository>.value(value: sales),
+        RepositoryProvider<TreasuryRepository>.value(value: treasury),
       ],
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),

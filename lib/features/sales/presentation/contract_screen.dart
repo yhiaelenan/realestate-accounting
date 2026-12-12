@@ -8,6 +8,8 @@ import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../data/sales_models.dart';
 import '../logic/sales_cubits.dart';
+import '../../treasury/data/treasury_models.dart';
+import '../../treasury/data/treasury_repository.dart';
 import 'contract_form_screen.dart';
 
 class ContractScreen extends StatefulWidget {
@@ -44,11 +46,16 @@ class _ContractScreenState extends State<ContractScreen> {
 
   Future<void> _collect(Installment i) async {
     final cubit = context.read<ContractCubit>();
+    List<Account> accounts = const [];
+    try {
+      accounts = (await context.read<TreasuryRepository>().fetchAccounts()).where((a) => a.isActive).toList();
+    } catch (_) {}
+    if (!mounted) return;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => CollectSheet(installment: i, onSave: cubit.collect),
+      builder: (_) => CollectSheet(installment: i, accounts: accounts, onSave: cubit.collect),
     );
     if (saved == true && mounted) {
       final user = context.read<UserProfile>();
@@ -280,8 +287,9 @@ class _PaymentRow extends StatelessWidget {
 /// تحصيل قسط (bottom sheet)
 class CollectSheet extends StatefulWidget {
   final Installment installment;
+  final List<Account> accounts;
   final Future<String?> Function(Map<String, dynamic>) onSave;
-  const CollectSheet({super.key, required this.installment, required this.onSave});
+  const CollectSheet({super.key, required this.installment, this.accounts = const [], required this.onSave});
 
   @override
   State<CollectSheet> createState() => _CollectSheetState();
@@ -292,6 +300,13 @@ class _CollectSheetState extends State<CollectSheet> {
   late final _amount = TextEditingController(text: _fmt(widget.installment.collectable));
   final _notes = TextEditingController();
   PayMethod _method = PayMethod.cash;
+  late String? _account = _defaultAccount(PayMethod.cash);
+
+  /// الكاش للخزنة، والتحويل والشيك للبنك (ويقدر يغيّر)
+  String? _defaultAccount(PayMethod m) {
+    final want = m == PayMethod.cash ? AccountKind.cash : AccountKind.bank;
+    return (widget.accounts.where((a) => a.kind == want).firstOrNull ?? widget.accounts.firstOrNull)?.id;
+  }
   DateTime _date = DateTime.now();
   bool _saving = false;
 
@@ -311,6 +326,7 @@ class _CollectSheetState extends State<CollectSheet> {
       'installment_id': widget.installment.id,
       'amount': cleanAmount(_amount.text),
       'method': _method.db,
+      if (_account != null) 'account_id': _account,
       'paid_on': dbDate(_date),
       'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
     });
@@ -354,8 +370,21 @@ class _CollectSheetState extends State<CollectSheet> {
               showSelectedIcon: false,
               segments: [for (final m in PayMethod.values) ButtonSegment(value: m, label: Text(m.label))],
               selected: {_method},
-              onSelectionChanged: (s) => setState(() => _method = s.first),
+              onSelectionChanged: (s) => setState(() {
+                _method = s.first;
+                _account = _defaultAccount(_method);
+              }),
             ),
+            if (widget.accounts.length > 1) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey(_account),
+                initialValue: _account,
+                decoration: const InputDecoration(labelText: 'الفلوس دخلت في', prefixIcon: Icon(Icons.account_balance_wallet_outlined)),
+                items: [for (final a in widget.accounts) DropdownMenuItem(value: a.id, child: Text(a.name))],
+                onChanged: (v) => setState(() => _account = v),
+              ),
+            ],
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () async {

@@ -8,6 +8,8 @@ import '../../features/projects/data/projects_repository.dart';
 import '../../features/projects/data/unit.dart';
 import '../../features/sales/data/sales_models.dart';
 import '../../features/sales/data/sales_repository.dart';
+import '../../features/treasury/data/treasury_models.dart';
+import '../../features/treasury/data/treasury_repository.dart';
 import '../errors.dart';
 
 const _users = {
@@ -601,5 +603,215 @@ class DemoSalesRepository implements SalesRepository {
     row['status'] = approve ? 'approved' : 'rejected';
     row['reject_reason'] = approve ? null : reason;
     if (table == 'contracts') _applyUnitState(row);
+  }
+}
+
+class DemoTreasuryRepository implements TreasuryRepository {
+  final DemoSession session;
+  final DemoSalesRepository sales;
+  DemoTreasuryRepository(this.session, this.sales);
+
+  String get me => session.userId ?? '';
+  bool get isReviewer => session.isReviewer;
+  int _seq = 900;
+
+  final List<Map<String, dynamic>> _accounts = [
+    {'id': 'a1', 'name': 'الخزنة الرئيسية', 'kind': 'cash', 'opening_balance': 50000, 'is_active': true},
+    {'id': 'a2', 'name': 'حساب البنك', 'kind': 'bank', 'opening_balance': 300000, 'is_active': true},
+  ];
+  final List<Map<String, dynamic>> _txns = [];
+  bool _seeded = false;
+
+  Future<void> _delay() => Future.delayed(const Duration(milliseconds: 250));
+
+  String _ago(int days) => dbDate(DateTime.now().subtract(Duration(days: days)));
+
+  void _seed() {
+    if (_seeded) return;
+    _seeded = true;
+    sales._seed();
+    _txns.addAll([
+      {'id': 't1', 'kind': 'transfer', 'account_id': 'a1', 'to_account_id': 'a2', 'amount': 400000, 'txn_date': _ago(40), 'description': 'إيداع تحصيلات الشهر', 'status': 'approved', 'created_by': 'u-reviewer'},
+      {'id': 't2', 'kind': 'expense', 'account_id': 'a2', 'amount': 185000, 'category': 'مواد بناء', 'project_id': 'p2', 'txn_date': _ago(25), 'description': 'حديد تسليح - فاتورة 112', 'status': 'approved', 'created_by': 'u-mohamed'},
+      {'id': 't3', 'kind': 'expense', 'account_id': 'a1', 'amount': 18500, 'category': 'عمالة', 'project_id': 'p1', 'txn_date': _ago(12), 'description': 'يوميات عمال الأسبوع', 'status': 'approved', 'created_by': 'u-ahmed'},
+      {'id': 't4', 'kind': 'income', 'account_id': 'a1', 'amount': 6000, 'category': 'إيجارات', 'txn_date': _ago(6), 'description': 'إيجار محل برج النيل', 'status': 'approved', 'created_by': 'u-ahmed'},
+      {'id': 't5', 'kind': 'expense', 'account_id': 'a1', 'amount': 3200, 'category': 'كهرباء ومياه', 'txn_date': _ago(2), 'description': 'فاتورة كهرباء المكتب', 'status': 'pending', 'created_by': 'u-ahmed'},
+      {'id': 't6', 'kind': 'expense', 'account_id': 'a1', 'amount': 15000, 'category': 'عمولات', 'project_id': 'p1', 'txn_date': _ago(1), 'description': 'عمولة سمسار شقة 12', 'status': 'rejected', 'reject_reason': 'محتاج صورة الإيصال ورقم السمسار', 'created_by': 'u-ahmed'},
+    ]);
+    for (final t in _txns) {
+      t['created_at'] = t['txn_date'];
+    }
+  }
+
+  // نفس ledger_view
+  List<Map<String, dynamic>> _ledgerRows() {
+    _seed();
+    final out = <Map<String, dynamic>>[];
+    for (final t in _txns) {
+      final common = {
+        'id': t['id'], 'source': 'transaction', 'amount': t['amount'], 'entry_date': t['txn_date'],
+        'category': t['category'], 'description': t['description'], 'project_id': t['project_id'],
+        'status': t['status'], 'created_by': t['created_by'], 'created_at': t['created_at'], 'reject_reason': t['reject_reason'],
+      };
+      out.add({...common, 'kind': t['kind'], 'account_id': t['account_id'], 'other_account_id': t['to_account_id'],
+        'signed_amount': t['kind'] == 'income' ? t['amount'] : -(t['amount'] as num)});
+      if (t['kind'] == 'transfer') {
+        out.add({...common, 'kind': 'transfer_in', 'account_id': t['to_account_id'], 'other_account_id': t['account_id'], 'signed_amount': t['amount']});
+      }
+    }
+    for (final p in sales._payments) {
+      final i = sales._installments.firstWhere((i) => i['id'] == p['installment_id']);
+      final c = sales._contracts.firstWhere((c) => c['id'] == i['contract_id']);
+      final cu = sales._customers.firstWhere((x) => x['id'] == c['customer_id']);
+      out.add({
+        'id': p['id'], 'source': 'payment', 'kind': 'collection',
+        'account_id': p['account_id'] ?? (p['method'] == 'cash' ? 'a1' : 'a2'),
+        'signed_amount': p['amount'], 'amount': p['amount'], 'entry_date': p['paid_on'] ?? dbDate(DateTime.now()),
+        'category': 'تحصيل أقساط',
+        'description': 'إيصال ${p['receipt_no']} • ${cu['full_name']} • ${i['seq'] == 0 ? 'المقدم' : 'القسط ${i['seq']}'}',
+        'project_id': sales._unit(c['unit_id'] as String)['project_id'],
+        'status': p['status'], 'created_by': p['created_by'], 'created_at': p['paid_on'] ?? '', 'reject_reason': p['reject_reason'],
+      });
+    }
+    out.sort((a, b) {
+      final d = '${b['entry_date']}'.compareTo('${a['entry_date']}');
+      return d != 0 ? d : '${b['created_at']}'.compareTo('${a['created_at']}');
+    });
+    return out;
+  }
+
+  num _sum(String accountId, String status) => _ledgerRows()
+      .where((l) => l['account_id'] == accountId && l['status'] == status)
+      .fold<num>(0, (s, l) => s + (l['signed_amount'] as num));
+
+  Map<String, dynamic> _balanceRow(Map<String, dynamic> a) => {
+        ...a,
+        'balance': (a['opening_balance'] as num) + _sum(a['id'] as String, 'approved'),
+        'pending_amount': _sum(a['id'] as String, 'pending'),
+      };
+
+  @override
+  Future<List<Account>> fetchAccounts() async {
+    await _delay();
+    return _accounts.map(_balanceRow).map(Account.fromMap).toList();
+  }
+
+  @override
+  Future<void> createAccount(Map<String, dynamic> data) async {
+    await _delay();
+    if (!isReviewer) throw const NotAllowedException('إضافة الخزن للمراجع بس');
+    _accounts.add({...data, 'id': 'a${_seq++}', 'opening_balance': num.parse('${data['opening_balance']}'), 'is_active': true});
+  }
+
+  @override
+  Future<void> updateAccount(String id, Map<String, dynamic> data) async {
+    await _delay();
+    if (!isReviewer) throw const NotAllowedException('تعديل الخزن للمراجع بس');
+    final a = _accounts.firstWhere((a) => a['id'] == id);
+    a.addAll({...data, if (data.containsKey('opening_balance')) 'opening_balance': num.parse('${data['opening_balance']}')});
+  }
+
+  @override
+  Future<List<LedgerEntry>> fetchLedger({String? accountId, int limit = 200}) async {
+    await _delay();
+    return _ledgerRows()
+        .where((l) => accountId == null || l['account_id'] == accountId)
+        .take(limit)
+        .map(LedgerEntry.fromMap)
+        .toList();
+  }
+
+  // نفس validate_transaction
+  void _validate(Map<String, dynamic> t, {String? ignoreId}) {
+    final kind = t['kind'];
+    if ((kind == 'transfer') != (t['to_account_id'] != null)) throw const NotAllowedException('فيه قيمة غير مسموح بيها');
+    if (t['to_account_id'] != null && t['to_account_id'] == t['account_id']) throw const NotAllowedException('لازم خزنة مختلفة');
+    final acc = _accounts.firstWhere((a) => a['id'] == t['account_id']);
+    if (acc['is_active'] != true) throw const NotAllowedException('الخزنة دي مقفولة');
+    if (t['status'] == 'approved' && (kind == 'expense' || kind == 'transfer') && acc['kind'] == 'cash') {
+      final bal = (acc['opening_balance'] as num) + _sum(acc['id'] as String, 'approved') +
+          (ignoreId == null ? 0 : _ledgerRows().where((l) => l['id'] == ignoreId && l['account_id'] == acc['id'] && l['status'] == 'approved').fold<num>(0, (s, l) => s - (l['signed_amount'] as num)));
+      if (bal - (t['amount'] as num) < 0) {
+        throw NotAllowedException('رصيد الخزنة مش كفاية (الرصيد ${bal.toStringAsFixed(2)})');
+      }
+    }
+  }
+
+  Map<String, dynamic> _normalize(Map<String, dynamic> d) => {...d, if (d.containsKey('amount')) 'amount': num.parse('${d['amount']}')};
+
+  @override
+  Future<void> createTxn(Map<String, dynamic> data) async {
+    _seed();
+    await _delay();
+    final row = {
+      ..._normalize(data),
+      'id': 't${_seq++}',
+      'created_by': me,
+      'created_at': DateTime.now().toIso8601String(),
+      'status': isReviewer ? 'approved' : 'pending',
+      'reject_reason': null,
+    };
+    _validate(row);
+    _txns.add(row);
+  }
+
+  @override
+  Future<void> updateTxn(String id, Map<String, dynamic> data) async {
+    _seed();
+    await _delay();
+    final row = _txns.firstWhere((t) => t['id'] == id);
+    if (!isReviewer && (row['created_by'] != me || row['status'] == 'approved')) {
+      throw const NotAllowedException('مش مسموح لك تعدّل الحركة دي');
+    }
+    if (row['status'] == 'approved') {
+      throw const NotAllowedException('الحركة معتمدة ومينفعش تتعدّل. اعمل حركة عكسية لو فيه غلط');
+    }
+    final next = {...row, ..._normalize(data)};
+    if (!isReviewer) {
+      next['status'] = 'pending';
+      next['reject_reason'] = null;
+    } else if (next['status'] != 'rejected') {
+      next['reject_reason'] = null;
+    }
+    _validate(next);
+    row
+      ..clear()
+      ..addAll(next);
+  }
+
+  @override
+  Future<void> deleteTxn(String id) async {
+    _seed();
+    await _delay();
+    final row = _txns.firstWhere((t) => t['id'] == id);
+    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+      throw const NotAllowedException('مينفعش تمسح حركة معتمدة أو حركة حد تاني');
+    }
+    _txns.remove(row);
+  }
+
+  @override
+  Future<List<Txn>> fetchPendingTxns() async {
+    _seed();
+    await _delay();
+    String? name(Object? id) => id == null ? null : _accounts.where((a) => a['id'] == id).map((a) => a['name'] as String).firstOrNull;
+    String? project(Object? id) =>
+        id == null ? null : sales.projects._projects.where((p) => p['id'] == id).map((p) => p['name'] as String).firstOrNull;
+    return _txns
+        .where((t) => t['status'] == 'pending')
+        .map((t) => Txn.fromMap({
+              ...t,
+              'creator': {'full_name': _users[t['created_by']]},
+              'account': {'name': name(t['account_id'])},
+              'to_account': t['to_account_id'] == null ? null : {'name': name(t['to_account_id'])},
+              'project': t['project_id'] == null ? null : {'name': project(t['project_id'])},
+            }))
+        .toList();
+  }
+
+  @override
+  Future<void> setReview(String id, {required bool approve, String? reason}) async {
+    if (!isReviewer) throw const NotAllowedException('المراجعة للمراجع بس');
+    await updateTxn(id, {'status': approve ? 'approved' : 'rejected', 'reject_reason': approve ? null : reason});
   }
 }

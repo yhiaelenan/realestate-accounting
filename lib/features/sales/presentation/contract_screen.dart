@@ -11,6 +11,7 @@ import '../logic/sales_cubits.dart';
 import '../../treasury/data/treasury_models.dart';
 import '../../treasury/data/treasury_repository.dart';
 import 'contract_form_screen.dart';
+import 'receipt_pdf.dart';
 
 class ContractScreen extends StatefulWidget {
   const ContractScreen({super.key});
@@ -59,7 +60,27 @@ class _ContractScreenState extends State<ContractScreen> {
     );
     if (saved == true && mounted) {
       final user = context.read<UserProfile>();
-      showMessage(context, user.isReviewer ? 'اتسجل التحصيل ✓' : 'اتسجل التحصيل واتبعت للمراجعة');
+      final state = context.read<ContractCubit>().state;
+      // آخر إيصال سجّله المستخدم ده على القسط ده
+      final mine = state.payments.where((p) => p.installmentId == i.id && p.createdBy == user.id).toList()
+        ..sort((a, b) => b.receiptNo.compareTo(a.receiptNo));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(user.isReviewer ? 'اتسجل التحصيل ✓' : 'اتسجل التحصيل واتبعت للمراجعة'),
+          duration: const Duration(seconds: 6),
+          action: mine.isEmpty || state.contract == null
+              ? null
+              : SnackBarAction(label: 'ابعت الإيصال', onPressed: () => _share(mine.first, state.contract!)),
+        ));
+    }
+  }
+
+  Future<void> _share(Payment p, Contract k) async {
+    try {
+      await shareReceipt(p, k);
+    } catch (_) {
+      if (mounted) showMessage(context, 'معرفناش نعمل الإيصال، جرّب تاني', error: true);
     }
   }
 
@@ -147,7 +168,11 @@ class _ContractScreenState extends State<ContractScreen> {
                       Card(
                         child: Column(children: [
                           for (final p in state.payments)
-                            _PaymentRow(payment: p, onDelete: canDelete(user, p) ? () => _deletePayment(p) : null),
+                            _PaymentRow(
+                              payment: p,
+                              onShare: p.status == ReviewStatus.rejected ? null : () => _share(p, k),
+                              onDelete: canDelete(user, p) ? () => _deletePayment(p) : null,
+                            ),
                         ]),
                       ),
                   ],
@@ -258,8 +283,9 @@ class _InstallmentRow extends StatelessWidget {
 
 class _PaymentRow extends StatelessWidget {
   final Payment payment;
+  final VoidCallback? onShare;
   final VoidCallback? onDelete;
-  const _PaymentRow({required this.payment, this.onDelete});
+  const _PaymentRow({required this.payment, this.onShare, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -278,6 +304,7 @@ class _PaymentRow extends StatelessWidget {
       ),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         StatusChip(p.status),
+        if (onShare != null) IconButton(tooltip: 'ابعت الإيصال', onPressed: onShare, icon: const Icon(Icons.share_outlined, size: 20)),
         if (onDelete != null) IconButton(tooltip: 'مسح', onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 20)),
       ]),
     );

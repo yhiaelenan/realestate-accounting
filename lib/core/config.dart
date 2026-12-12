@@ -8,6 +8,12 @@ class AppConfig {
   /// وضع تجريبي ببيانات أمثلة من غير Supabase: --dart-define=DEMO=true
   static const demo = bool.fromEnvironment('DEMO');
 
+  /// اسم الشركة اللي بيظهر على الإيصالات: "COMPANY_NAME" في env.json
+  static const companyName = String.fromEnvironment('COMPANY_NAME', defaultValue: 'شركة التطوير العقاري');
+
+  /// سطر تحت الاسم (عنوان أو تليفون) اختياري: "COMPANY_INFO" في env.json
+  static const companyInfo = String.fromEnvironment('COMPANY_INFO');
+
   static bool get isConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 }

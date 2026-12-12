@@ -57,6 +57,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       appBar: AppBar(title: Text(editing ? 'تعديل المشروع' : 'مشروع جديد')),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [

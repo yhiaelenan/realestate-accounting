@@ -73,6 +73,7 @@ class _UnitFormScreenState extends State<UnitFormScreen> {
       appBar: AppBar(title: Text(editing ? 'تعديل الوحدة' : 'وحدة جديدة')),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [

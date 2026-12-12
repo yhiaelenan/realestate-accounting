@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show Supabase, SupabaseClient;
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import 'core/config.dart';
+import 'core/demo/demo_repositories.dart';
 import 'core/theme.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/logic/auth_cubit.dart';
@@ -13,6 +14,18 @@ import 'features/projects/data/projects_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (AppConfig.demo) {
+    final isReviewer = AppConfig.demoRole == 'reviewer';
+    runApp(App(
+      auth: DemoAuthRepository(AppConfig.demoRole),
+      projects: DemoProjectsRepository(
+        me: isReviewer ? 'u-reviewer' : 'u-ahmed',
+        isReviewer: isReviewer,
+      ),
+    ));
+    return;
+  }
 
   if (!AppConfig.isConfigured) {
     runApp(const _MissingConfigApp());
@@ -24,19 +37,21 @@ Future<void> main() async {
     anonKey: AppConfig.supabaseAnonKey,
   );
 
-  runApp(App(client: Supabase.instance.client));
+  final client = Supabase.instance.client;
+  runApp(App(auth: AuthRepository(client), projects: ProjectsRepository(client)));
 }
 
 class App extends StatelessWidget {
-  final SupabaseClient client;
-  const App({super.key, required this.client});
+  final AuthRepository auth;
+  final ProjectsRepository projects;
+  const App({super.key, required this.auth, required this.projects});
 
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider(create: (_) => AuthRepository(client)),
-        RepositoryProvider(create: (_) => ProjectsRepository(client)),
+        RepositoryProvider<AuthRepository>.value(value: auth),
+        RepositoryProvider<ProjectsRepository>.value(value: projects),
       ],
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),
@@ -44,6 +59,14 @@ class App extends StatelessWidget {
           title: 'حسابات العقارات',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
+          // شريط "تجريبي" في الركن علشان محدش يفتكر إن البيانات بتتحفظ
+          builder: (context, child) => AppConfig.demo
+              ? Banner(
+                  message: 'DEMO',
+                  location: BannerLocation.topEnd,
+                  child: child!,
+                )
+              : child!,
           locale: const Locale('ar', 'EG'),
           supportedLocales: const [Locale('ar', 'EG')],
           localizationsDelegates: const [

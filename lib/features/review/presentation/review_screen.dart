@@ -4,6 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/errors.dart';
 import '../../../core/formatters.dart';
 import '../../../core/widgets/common.dart';
+import '../../parties/data/parties_repository.dart';
+import '../../parties/data/party_models.dart';
+import '../../parties/presentation/claim_form_screen.dart';
+import '../../parties/presentation/party_form_screen.dart';
 import '../../projects/data/projects_repository.dart';
 import '../../projects/presentation/project_form_screen.dart';
 import '../../projects/presentation/unit_form_screen.dart';
@@ -57,6 +61,7 @@ class ReviewScreen extends StatelessWidget {
     final repo = context.read<ProjectsRepository>();
     final sales = context.read<SalesRepository>();
     final treasury = context.read<TreasuryRepository>();
+    final parties = context.read<PartiesRepository>();
     return Scaffold(
       appBar: AppBar(title: const Text('المراجعة')),
       body: BlocBuilder<ReviewCubit, ReviewState>(
@@ -200,6 +205,57 @@ class ReviewScreen extends StatelessWidget {
                       onEdit: null,
                     ),
                 ],
+                if (state.parties.isNotEmpty) ...[
+                  _SectionTitle('مقاولين وموردين (${state.parties.length})'),
+                  for (final p in state.parties)
+                    _ReviewCard(
+                      kind: p.kind.label,
+                      title: p.name,
+                      lines: [
+                        if ((p.specialty ?? '').isNotEmpty) p.specialty!,
+                        if ((p.phone ?? '').isNotEmpty) '\u2066${p.phone!}\u2069',
+                      ],
+                      by: p.creatorName,
+                      onApprove: () => _approve(context, 'parties', p.id),
+                      onReject: () => _reject(context, 'parties', p.id),
+                      onEdit: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PartyFormScreen(party: p, onSave: _saver(context, (d) => parties.updateParty(p.id, d))),
+                        ),
+                      ),
+                    ),
+                ],
+                if (state.claims.isNotEmpty) ...[
+                  _SectionTitle('مستخلصات وفواتير (${state.claims.length})'),
+                  for (final c in state.claims)
+                    _ReviewCard(
+                      kind: c.partyKind?.claimLabel ?? 'مستخلص',
+                      title: '${formatMoney(c.netAmount)} • ${c.partyName ?? ''}',
+                      lines: [
+                        [if (c.claimNo != null) 'رقم ${c.claimNo}', formatDate(c.date), if (c.projectName != null) c.projectName!].join(' • '),
+                        if ((c.description ?? '').isNotEmpty) c.description!,
+                        if (c.deductions > 0) 'الإجمالي ${formatMoney(c.grossAmount)} − خصم ${formatMoney(c.deductions)}',
+                      ],
+                      by: c.creatorName,
+                      onApprove: () => _approve(context, 'claims', c.id),
+                      onReject: () => _reject(context, 'claims', c.id),
+                      onEdit: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => RepositoryProvider.value(
+                            value: repo,
+                            child: ClaimFormScreen(
+                              kind: c.partyKind ?? PartyKind.contractor,
+                              partyName: c.partyName ?? '',
+                              claim: c,
+                              onSave: _saver(context, (d) => parties.updateClaim(c.id, d)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
                 if (state.txns.isNotEmpty) ...[
                   _SectionTitle('حركات الخزنة (${state.txns.length})'),
                   for (final t in state.txns)
@@ -209,6 +265,8 @@ class ReviewScreen extends StatelessWidget {
                       lines: [
                         t.kind == TxnKind.transfer
                             ? 'من ${t.accountName} إلى ${t.toAccountName}'
+                            : t.partyName != null
+                            ? 'دفعة لـ ${t.partyName} من ${t.accountName}'
                             : '${t.kind == TxnKind.expense ? 'من' : 'في'} ${t.accountName}${t.projectName == null ? '' : ' • مشروع ${t.projectName}'}',
                         '${formatDate(t.date)}${(t.description ?? '').isEmpty ? '' : ' • ${t.description}'}',
                       ],

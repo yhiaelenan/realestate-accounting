@@ -91,6 +91,7 @@ class LedgerEntry extends Equatable with Reviewable {
   final String? category;
   final String? description;
   final String? projectId;
+  final String? partyName;
   @override
   final ReviewStatus status;
   @override
@@ -112,19 +113,23 @@ class LedgerEntry extends Equatable with Reviewable {
     this.category,
     this.description,
     this.projectId,
+    this.partyName,
     required this.status,
     this.createdBy,
     this.creatorName,
     this.rejectReason,
   });
 
+  /// دفعة مقاول/مورد بتتعدّل من ملفه مش من الخزنة
+  bool get isPartyPayment => partyName != null;
+
   bool get isTransaction => source == 'transaction';
 
   /// التحويل الداخل نسخة من نفس الحركة، بيتعدّل من ناحية الخزنة اللي طلع منها
-  bool get isEditableRow => isTransaction && kind != 'transfer_in';
+  bool get isEditableRow => isTransaction && kind != 'transfer_in' && !isPartyPayment;
 
   String get title => switch (kind) {
-        'expense' => category ?? 'مصروف',
+        'expense' => partyName != null ? 'دفعة • $partyName' : (category ?? 'مصروف'),
         'income' => category ?? 'إيراد',
         'transfer' => 'تحويل لخزنة تانية',
         'transfer_in' => 'تحويل من خزنة تانية',
@@ -150,6 +155,7 @@ class LedgerEntry extends Equatable with Reviewable {
         category: m['category'] as String?,
         description: m['description'] as String?,
         projectId: m['project_id'] as String?,
+        partyName: m['party_name'] as String?,
         status: ReviewStatus.fromDb(m['status']),
         createdBy: m['created_by'] as String?,
         creatorName: (m['creator'] as Map?)?['full_name'] as String?,
@@ -174,6 +180,8 @@ class Txn extends Equatable with Reviewable {
   final String? accountName;
   final String? toAccountName;
   final String? projectName;
+  final String? partyId;
+  final String? partyName;
   @override
   final ReviewStatus status;
   @override
@@ -196,6 +204,8 @@ class Txn extends Equatable with Reviewable {
     this.accountName,
     this.toAccountName,
     this.projectName,
+    this.partyId,
+    this.partyName,
     required this.status,
     this.createdBy,
     this.creatorName,
@@ -215,6 +225,8 @@ class Txn extends Equatable with Reviewable {
         accountName: (m['account'] as Map?)?['name'] as String?,
         toAccountName: (m['to_account'] as Map?)?['name'] as String?,
         projectName: (m['project'] as Map?)?['name'] as String?,
+        partyId: m['party_id'] as String?,
+        partyName: (m['party'] as Map?)?['name'] as String?,
         status: ReviewStatus.fromDb(m['status']),
         createdBy: m['created_by'] as String?,
         creatorName: (m['creator'] as Map?)?['full_name'] as String?,

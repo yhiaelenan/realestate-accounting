@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/data/user_profile.dart';
 import '../auth/logic/auth_cubit.dart';
+import '../parties/data/parties_repository.dart';
+import '../parties/presentation/parties_screen.dart';
 import '../projects/data/projects_repository.dart';
 import '../projects/logic/projects_cubit.dart';
 import '../projects/presentation/projects_screen.dart';
@@ -32,6 +34,7 @@ class _HomeShellState extends State<HomeShell> {
     final repo = context.read<ProjectsRepository>();
     final sales = context.read<SalesRepository>();
     final treasury = context.read<TreasuryRepository>();
+    final parties = context.read<PartiesRepository>();
     final isReviewer = widget.user.isReviewer;
 
     return RepositoryProvider.value(
@@ -41,7 +44,7 @@ class _HomeShellState extends State<HomeShell> {
           BlocProvider(create: (_) => ProjectsCubit(repo)..load()),
           BlocProvider(create: (_) => CustomersCubit(sales)..load()),
           BlocProvider(create: (_) => TreasuryCubit(treasury)..load()),
-          if (isReviewer) BlocProvider(create: (_) => ReviewCubit(repo, sales, treasury)..load()),
+          if (isReviewer) BlocProvider(create: (_) => ReviewCubit(repo, sales, treasury, parties)..load()),
         ],
         child: Builder(builder: (context) {
           final pages = <Widget>[
@@ -49,7 +52,7 @@ class _HomeShellState extends State<HomeShell> {
             const CustomersScreen(),
             const TreasuryScreen(),
             if (isReviewer) const ReviewScreen(),
-            _AccountPage(user: widget.user),
+            _MorePage(user: widget.user),
           ];
           return Scaffold(
             body: IndexedStack(index: _index, children: pages),
@@ -92,9 +95,9 @@ class _HomeShellState extends State<HomeShell> {
                     label: 'المراجعة',
                   ),
                 const NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'حسابي',
+                  icon: Icon(Icons.menu),
+                  selectedIcon: Icon(Icons.menu_open),
+                  label: 'المزيد',
                 ),
               ],
             ),
@@ -105,14 +108,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-class _AccountPage extends StatelessWidget {
+class _MorePage extends StatelessWidget {
   final UserProfile user;
-  const _AccountPage({required this.user});
+  const _MorePage({required this.user});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('حسابي')),
+      appBar: AppBar(title: const Text('المزيد')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -121,6 +124,16 @@ class _AccountPage extends StatelessWidget {
               leading: const CircleAvatar(child: Icon(Icons.person)),
               title: Text(user.fullName),
               subtitle: Text(user.roleLabel),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.engineering_outlined),
+              title: const Text('المقاولين والموردين'),
+              subtitle: const Text('المستخلصات والفواتير والدفعات'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.push(context, PartiesScreen.route(context)),
             ),
           ),
           const SizedBox(height: 8),

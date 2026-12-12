@@ -9,7 +9,7 @@ class TreasuryRepository {
 
   static const _txnSelect = '*, creator:profiles!transactions_created_by_fkey(full_name), '
       'account:accounts!transactions_account_id_fkey(name), '
-      'to_account:accounts!transactions_to_account_id_fkey(name), project:projects(name)';
+      'to_account:accounts!transactions_to_account_id_fkey(name), project:projects(name), party:parties(name)';
 
   // ---------------- الخزن ----------------
   Future<List<Account>> fetchAccounts() async {

@@ -11,6 +11,7 @@ import 'features/auth/logic/auth_cubit.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/home/home_shell.dart';
 import 'features/projects/data/projects_repository.dart';
+import 'features/parties/data/parties_repository.dart';
 import 'features/sales/data/sales_repository.dart';
 import 'features/treasury/data/treasury_repository.dart';
 
@@ -21,11 +22,13 @@ Future<void> main() async {
     final session = DemoSession();
     final projects = DemoProjectsRepository(session);
     final sales = DemoSalesRepository(session, projects);
+    final treasury = DemoTreasuryRepository(session, sales);
     runApp(App(
       auth: DemoAuthRepository(session),
       projects: projects,
       sales: sales,
-      treasury: DemoTreasuryRepository(session, sales),
+      treasury: treasury,
+      parties: DemoPartiesRepository(session, treasury),
     ));
     return;
   }
@@ -46,6 +49,7 @@ Future<void> main() async {
     projects: ProjectsRepository(client),
     sales: SalesRepository(client),
     treasury: TreasuryRepository(client),
+    parties: PartiesRepository(client),
   ));
 }
 
@@ -54,7 +58,15 @@ class App extends StatelessWidget {
   final ProjectsRepository projects;
   final SalesRepository sales;
   final TreasuryRepository treasury;
-  const App({super.key, required this.auth, required this.projects, required this.sales, required this.treasury});
+  final PartiesRepository parties;
+  const App({
+    super.key,
+    required this.auth,
+    required this.projects,
+    required this.sales,
+    required this.treasury,
+    required this.parties,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +76,7 @@ class App extends StatelessWidget {
         RepositoryProvider<ProjectsRepository>.value(value: projects),
         RepositoryProvider<SalesRepository>.value(value: sales),
         RepositoryProvider<TreasuryRepository>.value(value: treasury),
+        RepositoryProvider<PartiesRepository>.value(value: parties),
       ],
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),

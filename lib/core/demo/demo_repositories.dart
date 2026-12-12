@@ -3,6 +3,8 @@
 // وبيطبّق نفس قواعد المراجعة اللي في قاعدة البيانات علشان التجربة تبقى حقيقية.
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/user_profile.dart';
+import '../../features/parties/data/parties_repository.dart';
+import '../../features/parties/data/party_models.dart';
 import '../../features/projects/data/project.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/projects/data/unit.dart';
@@ -611,6 +613,10 @@ class DemoTreasuryRepository implements TreasuryRepository {
   final DemoSalesRepository sales;
   DemoTreasuryRepository(this.session, this.sales);
 
+  /// بيتربط من DemoPartiesRepository علشان أسماء المقاولين تظهر في الدفتر
+  DemoPartiesRepository? parties;
+  String? _partyName(Object? id) => id == null ? null : parties?._parties.where((p) => p['id'] == id).map((p) => p['name'] as String).firstOrNull;
+
   String get me => session.userId ?? '';
   bool get isReviewer => session.isReviewer;
   int _seq = 900;
@@ -632,7 +638,8 @@ class DemoTreasuryRepository implements TreasuryRepository {
     sales._seed();
     _txns.addAll([
       {'id': 't1', 'kind': 'transfer', 'account_id': 'a1', 'to_account_id': 'a2', 'amount': 400000, 'txn_date': _ago(40), 'description': 'إيداع تحصيلات الشهر', 'status': 'approved', 'created_by': 'u-reviewer'},
-      {'id': 't2', 'kind': 'expense', 'account_id': 'a2', 'amount': 185000, 'category': 'مواد بناء', 'project_id': 'p2', 'txn_date': _ago(25), 'description': 'حديد تسليح - فاتورة 112', 'status': 'approved', 'created_by': 'u-mohamed'},
+      {'id': 't2', 'kind': 'expense', 'account_id': 'a2', 'amount': 185000, 'category': 'موردين', 'party_id': 'pt2', 'project_id': 'p2', 'txn_date': _ago(25), 'description': 'حديد تسليح - فاتورة 112', 'status': 'approved', 'created_by': 'u-mohamed'},
+      {'id': 't7', 'kind': 'expense', 'account_id': 'a2', 'amount': 250000, 'category': 'مقاولين', 'party_id': 'pt1', 'project_id': 'p1', 'txn_date': _ago(18), 'description': 'تحت حساب مستخلص 3', 'status': 'approved', 'created_by': 'u-reviewer'},
       {'id': 't3', 'kind': 'expense', 'account_id': 'a1', 'amount': 18500, 'category': 'عمالة', 'project_id': 'p1', 'txn_date': _ago(12), 'description': 'يوميات عمال الأسبوع', 'status': 'approved', 'created_by': 'u-ahmed'},
       {'id': 't4', 'kind': 'income', 'account_id': 'a1', 'amount': 6000, 'category': 'إيجارات', 'txn_date': _ago(6), 'description': 'إيجار محل برج النيل', 'status': 'approved', 'created_by': 'u-ahmed'},
       {'id': 't5', 'kind': 'expense', 'account_id': 'a1', 'amount': 3200, 'category': 'كهرباء ومياه', 'txn_date': _ago(2), 'description': 'فاتورة كهرباء المكتب', 'status': 'pending', 'created_by': 'u-ahmed'},
@@ -653,7 +660,7 @@ class DemoTreasuryRepository implements TreasuryRepository {
         'category': t['category'], 'description': t['description'], 'project_id': t['project_id'],
         'status': t['status'], 'created_by': t['created_by'], 'created_at': t['created_at'], 'reject_reason': t['reject_reason'],
       };
-      out.add({...common, 'kind': t['kind'], 'account_id': t['account_id'], 'other_account_id': t['to_account_id'],
+      out.add({...common, 'kind': t['kind'], 'account_id': t['account_id'], 'other_account_id': t['to_account_id'], 'party_name': _partyName(t['party_id']),
         'signed_amount': t['kind'] == 'income' ? t['amount'] : -(t['amount'] as num)});
       if (t['kind'] == 'transfer') {
         out.add({...common, 'kind': 'transfer_in', 'account_id': t['to_account_id'], 'other_account_id': t['account_id'], 'signed_amount': t['amount']});
@@ -728,6 +735,11 @@ class DemoTreasuryRepository implements TreasuryRepository {
     if (t['to_account_id'] != null && t['to_account_id'] == t['account_id']) throw const NotAllowedException('لازم خزنة مختلفة');
     final acc = _accounts.firstWhere((a) => a['id'] == t['account_id']);
     if (acc['is_active'] != true) throw const NotAllowedException('الخزنة دي مقفولة');
+    if (t['party_id'] != null && kind != 'expense') throw const NotAllowedException('فيه قيمة غير مسموح بيها');
+    if (t['party_id'] != null && t['status'] == 'approved' &&
+        parties?._parties.firstWhere((p) => p['id'] == t['party_id'])['status'] != 'approved') {
+      throw const NotAllowedException('اعتمد المقاول/المورد الأول');
+    }
     if (t['status'] == 'approved' && (kind == 'expense' || kind == 'transfer') && acc['kind'] == 'cash') {
       final bal = (acc['opening_balance'] as num) + _sum(acc['id'] as String, 'approved') +
           (ignoreId == null ? 0 : _ledgerRows().where((l) => l['id'] == ignoreId && l['account_id'] == acc['id'] && l['status'] == 'approved').fold<num>(0, (s, l) => s - (l['signed_amount'] as num)));
@@ -805,6 +817,7 @@ class DemoTreasuryRepository implements TreasuryRepository {
               'account': {'name': name(t['account_id'])},
               'to_account': t['to_account_id'] == null ? null : {'name': name(t['to_account_id'])},
               'project': t['project_id'] == null ? null : {'name': project(t['project_id'])},
+              'party': t['party_id'] == null ? null : {'name': _partyName(t['party_id'])},
             }))
         .toList();
   }
@@ -813,5 +826,220 @@ class DemoTreasuryRepository implements TreasuryRepository {
   Future<void> setReview(String id, {required bool approve, String? reason}) async {
     if (!isReviewer) throw const NotAllowedException('المراجعة للمراجع بس');
     await updateTxn(id, {'status': approve ? 'approved' : 'rejected', 'reject_reason': approve ? null : reason});
+  }
+}
+
+
+class DemoPartiesRepository implements PartiesRepository {
+  final DemoSession session;
+  final DemoTreasuryRepository treasury;
+  DemoPartiesRepository(this.session, this.treasury) {
+    treasury.parties = this;
+  }
+
+  String get me => session.userId ?? '';
+  bool get isReviewer => session.isReviewer;
+  int _seq = 1200;
+
+  Future<void> _delay() => Future.delayed(const Duration(milliseconds: 250));
+  String _ago(int days) => dbDate(DateTime.now().subtract(Duration(days: days)));
+
+  final List<Map<String, dynamic>> _parties = [
+    {'id': 'pt1', 'kind': 'contractor', 'name': 'م. سامي عبد الحميد', 'phone': '0101 222 3344', 'specialty': 'خرسانة', 'status': 'approved', 'created_by': 'u-reviewer'},
+    {'id': 'pt2', 'kind': 'supplier', 'name': 'مؤسسة النور للحديد', 'phone': '0573 456 789', 'specialty': 'حديد', 'status': 'approved', 'created_by': 'u-mohamed'},
+    {'id': 'pt3', 'kind': 'contractor', 'name': 'الحاج رضا للكهرباء', 'phone': '0109 876 5432', 'specialty': 'كهرباء', 'status': 'pending', 'created_by': 'u-ahmed'},
+  ];
+  late final List<Map<String, dynamic>> _claims = [
+    {'id': 'cl1', 'party_id': 'pt1', 'project_id': 'p1', 'claim_no': '2', 'claim_date': _ago(60), 'description': 'خرسانة الأدوار من 1 لـ 3', 'gross_amount': 280000, 'deductions': 14000, 'status': 'approved', 'created_by': 'u-ahmed'},
+    {'id': 'cl2', 'party_id': 'pt1', 'project_id': 'p1', 'claim_no': '3', 'claim_date': _ago(20), 'description': 'صب سقف الدور الرابع والخامس', 'gross_amount': 210000, 'deductions': 10500, 'status': 'approved', 'created_by': 'u-ahmed'},
+    {'id': 'cl3', 'party_id': 'pt1', 'project_id': 'p1', 'claim_no': '4', 'claim_date': _ago(2), 'description': 'صب سقف الدور السادس', 'gross_amount': 120000, 'deductions': 6000, 'status': 'pending', 'created_by': 'u-ahmed'},
+    {'id': 'cl4', 'party_id': 'pt2', 'project_id': 'p2', 'claim_no': '112', 'claim_date': _ago(26), 'description': '6 طن حديد 16 مم', 'gross_amount': 185000, 'deductions': 0, 'status': 'approved', 'created_by': 'u-mohamed'},
+    {'id': 'cl5', 'party_id': 'pt2', 'project_id': 'p1', 'claim_no': '131', 'claim_date': _ago(5), 'description': '4 طن حديد 12 مم', 'gross_amount': 128000, 'deductions': 3000, 'status': 'approved', 'created_by': 'u-mohamed'},
+  ];
+
+  num _net(Map<String, dynamic> c) => (c['gross_amount'] as num) - (c['deductions'] as num);
+
+  Map<String, dynamic> _partyView(Map<String, dynamic> p) {
+    treasury._seed();
+    final cl = _claims.where((c) => c['party_id'] == p['id']);
+    final pays = treasury._txns.where((t) => t['party_id'] == p['id']);
+    num sum(Iterable<Map<String, dynamic>> rows, String st, num Function(Map<String, dynamic>) f) =>
+        rows.where((r) => r['status'] == st).fold<num>(0, (s, r) => s + f(r));
+    final claims = sum(cl, 'approved', _net), paid = sum(pays, 'approved', (t) => t['amount'] as num);
+    return {
+      ...p,
+      'creator': {'full_name': _users[p['created_by']]},
+      'claims_total': claims,
+      'claims_pending': sum(cl, 'pending', _net),
+      'paid_total': paid,
+      'paid_pending': sum(pays, 'pending', (t) => t['amount'] as num),
+      'balance': claims - paid,
+    };
+  }
+
+  Map<String, dynamic> _claimView(Map<String, dynamic> c) {
+    final p = _parties.firstWhere((x) => x['id'] == c['party_id']);
+    final proj = treasury.sales.projects._projects.where((x) => x['id'] == c['project_id']);
+    return {
+      ...c,
+      'net_amount': _net(c),
+      'creator': {'full_name': _users[c['created_by']]},
+      'party': {'name': p['name'], 'kind': p['kind']},
+      'project': proj.isEmpty ? null : {'name': proj.first['name']},
+    };
+  }
+
+  void _checkCanEdit(Map<String, dynamic> row) {
+    if (!isReviewer && (row['created_by'] != me || row['status'] == 'approved')) {
+      throw const NotAllowedException('مش مسموح لك تعدّل البيانات دي');
+    }
+  }
+
+  void _checkCanDelete(Map<String, dynamic> row) {
+    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+      throw const NotAllowedException('مينفعش تمسح بيانات معتمدة أو بيانات حد تاني');
+    }
+  }
+
+  Map<String, dynamic> _insert(Map<String, dynamic> d) => {
+        ...d,
+        'id': 'n${_seq++}',
+        'created_by': me,
+        'status': isReviewer ? 'approved' : 'pending',
+        'reject_reason': null,
+      };
+
+  void _update(Map<String, dynamic> row, Map<String, dynamic> d) {
+    _checkCanEdit(row);
+    row.addAll(d);
+    if (!isReviewer) {
+      row['status'] = 'pending';
+      row['reject_reason'] = null;
+    } else if (row['status'] != 'rejected') {
+      row['reject_reason'] = null;
+    }
+  }
+
+  Map<String, dynamic> _money(Map<String, dynamic> d) => {
+        ...d,
+        if (d.containsKey('gross_amount')) 'gross_amount': num.parse('${d['gross_amount']}'),
+        if (d.containsKey('deductions')) 'deductions': num.parse('${d['deductions'] ?? 0}'),
+      };
+
+  void _validateClaim(Map<String, dynamic> c) {
+    if ((c['deductions'] as num) > (c['gross_amount'] as num)) throw const NotAllowedException('الخصم أكبر من القيمة');
+    if (c['status'] == 'approved' && _parties.firstWhere((p) => p['id'] == c['party_id'])['status'] != 'approved') {
+      throw const NotAllowedException('اعتمد المقاول/المورد الأول');
+    }
+  }
+
+  @override
+  Future<List<Party>> fetchParties() async {
+    await _delay();
+    return (_parties.map(_partyView).map(Party.fromMap).toList()..sort((a, b) => a.name.compareTo(b.name)));
+  }
+
+  @override
+  Future<Party> fetchParty(String id) async {
+    await _delay();
+    return Party.fromMap(_partyView(_parties.firstWhere((p) => p['id'] == id)));
+  }
+
+  @override
+  Future<void> createParty(Map<String, dynamic> data) async {
+    await _delay();
+    _parties.add(_insert(data));
+  }
+
+  @override
+  Future<void> updateParty(String id, Map<String, dynamic> data) async {
+    await _delay();
+    _update(_parties.firstWhere((p) => p['id'] == id), data);
+  }
+
+  @override
+  Future<void> deleteParty(String id) async {
+    await _delay();
+    final row = _parties.firstWhere((p) => p['id'] == id);
+    _checkCanDelete(row);
+    if (_claims.any((c) => c['party_id'] == id) || treasury._txns.any((t) => t['party_id'] == id)) {
+      throw const NotAllowedException('مينفعش، فيه بيانات تانية مرتبطة بيها');
+    }
+    _parties.remove(row);
+  }
+
+  @override
+  Future<List<Claim>> fetchClaims(String partyId) async {
+    await _delay();
+    return (_claims.where((c) => c['party_id'] == partyId).map(_claimView).map(Claim.fromMap).toList()
+      ..sort((a, b) => b.date.compareTo(a.date)));
+  }
+
+  @override
+  Future<void> createClaim(Map<String, dynamic> data) async {
+    await _delay();
+    final row = _insert(_money(data));
+    _validateClaim(row);
+    _claims.add(row);
+  }
+
+  @override
+  Future<void> updateClaim(String id, Map<String, dynamic> data) async {
+    await _delay();
+    final row = _claims.firstWhere((c) => c['id'] == id);
+    if (row['status'] == 'approved') throw const NotAllowedException('المستخلص معتمد ومينفعش يتعدّل');
+    final next = {...row};
+    _update(next, _money(data));
+    _validateClaim(next);
+    row
+      ..clear()
+      ..addAll(next);
+  }
+
+  @override
+  Future<void> deleteClaim(String id) async {
+    await _delay();
+    final row = _claims.firstWhere((c) => c['id'] == id);
+    _checkCanDelete(row);
+    _claims.remove(row);
+  }
+
+  @override
+  Future<List<PartyPayment>> fetchPayments(String partyId) async {
+    treasury._seed();
+    await _delay();
+    String? acc(Object? id) => treasury._accounts.where((a) => a['id'] == id).map((a) => a['name'] as String).firstOrNull;
+    return (treasury._txns
+        .where((t) => t['party_id'] == partyId)
+        .map((t) => PartyPayment.fromMap({
+              ...t,
+              'creator': {'full_name': _users[t['created_by']]},
+              'account': {'name': acc(t['account_id'])},
+            }))
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date)));
+  }
+
+  @override
+  Future<List<Party>> fetchPendingParties() async {
+    await _delay();
+    return _parties.where((p) => p['status'] == 'pending').map(_partyView).map(Party.fromMap).toList();
+  }
+
+  @override
+  Future<List<Claim>> fetchPendingClaims() async {
+    await _delay();
+    return _claims.where((c) => c['status'] == 'pending').map(_claimView).map(Claim.fromMap).toList();
+  }
+
+  @override
+  Future<void> setReview(String table, String id, {required bool approve, String? reason}) async {
+    if (!isReviewer) throw const NotAllowedException('المراجعة للمراجع بس');
+    final d = {'status': approve ? 'approved' : 'rejected', 'reject_reason': approve ? null : reason};
+    if (table == 'parties') {
+      await updateParty(id, d);
+    } else {
+      await updateClaim(id, d);
+    }
   }
 }

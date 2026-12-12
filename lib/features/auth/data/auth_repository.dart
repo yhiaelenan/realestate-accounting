@@ -9,7 +9,7 @@ class AuthRepository {
   bool get hasSession => _db.auth.currentSession != null;
 
   Future<void> signIn({required String email, required String password}) async {
-    await _db.auth.signInWithPassword(email: email.trim(), password: password);
+    await _db.auth.signInWithPassword(email: email.trim().toLowerCase(), password: password);
   }
 
   Future<void> signOut() => _db.auth.signOut();

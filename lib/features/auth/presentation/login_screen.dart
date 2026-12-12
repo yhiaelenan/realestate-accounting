@@ -75,6 +75,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextFormField(
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
+                          // الآيفون بيكبّر أول حرف أو بيصحّح الإيميل لوحده
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textCapitalization: TextCapitalization.none,
+                          autofillHints: const [AutofillHints.email],
                           textDirection: TextDirection.ltr,
                           decoration: const InputDecoration(
                             labelText: 'البريد الإلكتروني',

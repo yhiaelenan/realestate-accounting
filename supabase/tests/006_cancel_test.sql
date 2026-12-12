@@ -36,8 +36,17 @@ exception when others then insert into r values (4,'cancel payment after spendin
 end $$;
 insert into r select 5,'state unchanged after blocked', (select status::text from public.payments limit 1);
 -- cancel the expense, then cancel payment works
-select public.cancel_approval('transactions',(select id from public.transactions where category='x'),'اتسجل بالغلط');
-select public.cancel_approval('payments',(select id from public.payments limit 1),'العميل مدفعش فعلًا');
+insert into r select 51,'before cancels', 'tx='||coalesce((select string_agg(status::text,',') from public.transactions where category='x'),'none')||' pay='||coalesce((select string_agg(status::text,',') from public.payments),'none')||' flag='||coalesce(current_setting('app.cancelling', true),'null');
+do $$ begin
+  perform public.cancel_approval('transactions',(select id from public.transactions where category='x'),'اتسجل بالغلط');
+  insert into r values (52,'cancel expense','ok');
+exception when others then insert into r values (52,'cancel expense','ERR: '||sqlerrm);
+end $$;
+do $$ begin
+  perform public.cancel_approval('payments',(select id from public.payments limit 1),'العميل مدفعش فعلًا');
+  insert into r values (53,'cancel payment','ok');
+exception when others then insert into r values (53,'cancel payment','ERR: '||sqlerrm);
+end $$;
 insert into r select 6,'after cancels', 'cash='||(select balance from public.account_balances where name='الخزنة الرئيسية')||' inst='||(select pay_state from public.installments_view where seq=0)||' pay='||p.status||' reason='||p.reject_reason||' by_set='||(p.cancelled_by is not null) from public.payments p;
 do $$ begin
   perform public.cancel_approval('payments',(select id from public.payments limit 1),'تاني');
@@ -52,7 +61,11 @@ end $$;
 -- claim cancel
 insert into public.parties(kind,name) values ('contractor','TEST مقاول');
 insert into public.claims(party_id,gross_amount) select id,50000 from public.parties where name='TEST مقاول';
-select public.cancel_approval('claims',(select id from public.claims limit 1),'رقم غلط');
+insert into r select 81,'claim before', coalesce((select string_agg(status::text,',') from public.claims),'none');
+do $$ begin
+  perform public.cancel_approval('claims',(select id from public.claims limit 1),'رقم غلط');
+exception when others then insert into r values (82,'cancel claim','ERR: '||sqlerrm);
+end $$;
 insert into r select 9,'party after claim cancel', 'claims='||claims_total||' balance='||balance from public.parties_view where name='TEST مقاول';
 -- normal rule still active: edit approved expense blocked
 insert into public.transactions(kind,account_id,amount,category) select 'income',id,100,'y' from public.accounts where name='الخزنة الرئيسية';

@@ -88,7 +88,7 @@ class App extends StatelessWidget {
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),
         child: MaterialApp(
-          title: 'حسابات العقارات',
+          title: 'حسابات أجياد',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           // شريط "تجريبي" في الركن علشان محدش يفتكر إن البيانات بتتحفظ

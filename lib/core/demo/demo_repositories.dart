@@ -374,7 +374,7 @@ class DemoSalesRepository implements SalesRepository {
   }
 
   void _checkCanDelete(Map<String, dynamic> row) {
-    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+    if (row['status'] == 'approved' || row['cancelled_at'] != null || (!isReviewer && row['created_by'] != me)) {
       throw const NotAllowedException('مينفعش تمسح بيانات معتمدة أو بيانات حد تاني');
     }
   }
@@ -798,10 +798,45 @@ class DemoTreasuryRepository implements TreasuryRepository {
     _seed();
     await _delay();
     final row = _txns.firstWhere((t) => t['id'] == id);
-    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+    if (row['status'] == 'approved' || row['cancelled_at'] != null || (!isReviewer && row['created_by'] != me)) {
       throw const NotAllowedException('مينفعش تمسح حركة معتمدة أو حركة حد تاني');
     }
     _txns.remove(row);
+  }
+
+  @override
+  Future<void> cancelApproval(String table, String id, String reason) async {
+    _seed();
+    await _delay();
+    if (!isReviewer) throw const NotAllowedException('إلغاء الاعتماد للمراجع بس');
+    if (reason.trim().isEmpty) throw const NotAllowedException('لازم تكتب سبب الإلغاء');
+    final rows = switch (table) {
+      'payments' => sales._payments,
+      'claims' => parties!._claims,
+      _ => _txns,
+    };
+    final row = rows.firstWhere((r) => r['id'] == id);
+    if (row['status'] != 'approved') throw const NotAllowedException('دي مش معتمدة أصلًا');
+    // الخزن اللي رصيدها هيقل بالإلغاء
+    final affected = <Object?>[
+      if (table == 'payments') row['account_id'] ?? (row['method'] == 'cash' ? 'a1' : 'a2'),
+      if (table == 'transactions' && row['kind'] == 'income') row['account_id'],
+      if (table == 'transactions' && row['kind'] == 'transfer') row['to_account_id'],
+    ];
+    final before = Map<String, dynamic>.from(row);
+    row
+      ..['status'] = 'rejected'
+      ..['reject_reason'] = 'اتلغى بعد الاعتماد: ${reason.trim()}'
+      ..['cancelled_at'] = DateTime.now().toIso8601String();
+    for (final a in _accounts.where((a) => affected.contains(a['id']) && a['kind'] == 'cash')) {
+      final bal = _balanceRow(a)['balance'] as num;
+      if (bal < 0) {
+        row
+          ..clear()
+          ..addAll(before);
+        throw NotAllowedException('مينفعش تلغي: رصيد ${a['name']} (${bal.toStringAsFixed(2)}) هيبقى بالسالب. سجّل الحركة العكسية الأول أو حوّل فلوس للخزنة');
+      }
+    }
   }
 
   @override
@@ -898,7 +933,7 @@ class DemoPartiesRepository implements PartiesRepository {
   }
 
   void _checkCanDelete(Map<String, dynamic> row) {
-    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+    if (row['status'] == 'approved' || row['cancelled_at'] != null || (!isReviewer && row['created_by'] != me)) {
       throw const NotAllowedException('مينفعش تمسح بيانات معتمدة أو بيانات حد تاني');
     }
   }

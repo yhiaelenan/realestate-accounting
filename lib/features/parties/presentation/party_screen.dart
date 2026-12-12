@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/formatters.dart';
 import '../../../core/permissions.dart';
 import '../../../core/review_status.dart';
+import '../../../core/widgets/cancel_approval.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../../projects/data/projects_repository.dart';
@@ -178,6 +179,12 @@ class PartyScreen extends StatelessWidget {
                             claim: c,
                             label: p.kind.claimLabel,
                             onEdit: c.status != ReviewStatus.approved && canEdit(user, c) ? () => _claim(context, p, claim: c) : null,
+                            onCancel: user.isReviewer && c.status == ReviewStatus.approved
+                                ? () async {
+                                    final ok = await cancelApproval(context, table: 'claims', id: c.id, what: p.kind.claimLabel);
+                                    if (ok) cubit.load();
+                                  }
+                                : null,
                             onDelete: canDelete(user, c)
                                 ? () async {
                                     final ok = await confirm(context, title: 'مسح', body: 'مسح ال${p.kind.claimLabel} ده؟', confirmLabel: 'مسح', danger: true);
@@ -200,6 +207,12 @@ class PartyScreen extends StatelessWidget {
                         for (final pay in state.payments)
                           _PaymentRow(
                             payment: pay,
+                            onCancel: user.isReviewer && pay.status == ReviewStatus.approved
+                                ? () async {
+                                    final ok = await cancelApproval(context, table: 'transactions', id: pay.id, what: 'دفعة ${formatMoney(pay.amount)}');
+                                    if (ok) cubit.load();
+                                  }
+                                : null,
                             onDelete: canDelete(user, pay)
                                 ? () async {
                                     final ok = await confirm(context, title: 'مسح الدفعة', body: 'مسح دفعة ${formatMoney(pay.amount)}؟', confirmLabel: 'مسح', danger: true);
@@ -278,7 +291,8 @@ class _ClaimRow extends StatelessWidget {
   final String label;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
-  const _ClaimRow({required this.claim, required this.label, this.onEdit, this.onDelete});
+  final VoidCallback? onCancel;
+  const _ClaimRow({required this.claim, required this.label, this.onEdit, this.onDelete, this.onCancel});
 
   @override
   Widget build(BuildContext context) {
@@ -292,6 +306,7 @@ class _ClaimRow extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         ),
         Text(formatMoney(c.netAmount), style: const TextStyle(fontWeight: FontWeight.bold)),
+        if (onCancel != null) CancelApprovalButton(onPressed: onCancel!),
       ]),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
@@ -323,7 +338,8 @@ class _ClaimRow extends StatelessWidget {
 class _PaymentRow extends StatelessWidget {
   final PartyPayment payment;
   final VoidCallback? onDelete;
-  const _PaymentRow({required this.payment, this.onDelete});
+  final VoidCallback? onCancel;
+  const _PaymentRow({required this.payment, this.onDelete, this.onCancel});
 
   @override
   Widget build(BuildContext context) {
@@ -346,6 +362,7 @@ class _PaymentRow extends StatelessWidget {
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         StatusChip(p.status),
         if (onDelete != null) IconButton(tooltip: 'مسح', onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 20)),
+        if (onCancel != null) CancelApprovalButton(onPressed: onCancel!),
       ]),
     );
   }

@@ -42,27 +42,37 @@ Future<bool> confirm(
 }
 
 /// بيطلب سبب الرفض، وبيرجع null لو اتلغى
-Future<String?> askRejectReason(BuildContext context) async {
+Future<String?> askRejectReason(
+  BuildContext context, {
+  String title = 'سبب الرفض',
+  String hint = 'اكتب للمدخل إيه اللي محتاج يتصلح',
+  String confirmLabel = 'رفض',
+  String cancelLabel = 'إلغاء',
+  String? body,
+}) async {
   final controller = TextEditingController();
   final formKey = GlobalKey<FormState>();
   final result = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('سبب الرفض'),
+      title: Text(title),
       content: Form(
         key: formKey,
-        child: TextFormField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(hintText: 'اكتب للمدخل إيه اللي محتاج يتصلح'),
-          validator: (v) => (v ?? '').trim().isEmpty ? 'لازم تكتب السبب' : null,
-        ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (body != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(body, style: const TextStyle(height: 1.5))),
+          TextFormField(
+            controller: controller,
+            autofocus: true,
+            maxLines: 3,
+            decoration: InputDecoration(hintText: hint),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'لازم تكتب السبب' : null,
+          ),
+        ]),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('إلغاء'),
+          child: Text(cancelLabel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -74,7 +84,7 @@ Future<String?> askRejectReason(BuildContext context) async {
               Navigator.pop(ctx, controller.text.trim());
             }
           },
-          child: const Text('رفض'),
+          child: Text(confirmLabel),
         ),
       ],
     ),

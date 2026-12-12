@@ -7,6 +7,10 @@ bool canEdit(UserProfile user, Reviewable item) =>
     user.isReviewer ||
     (item.createdBy == user.id && item.status != ReviewStatus.approved);
 
+/// الحاجة اللي المراجع ألغى اعتمادها بتفضل في السجل ومبتتمسحش
+bool isCancelled(Reviewable item) => (item.rejectReason ?? '').startsWith('اتلغى بعد الاعتماد');
+
 bool canDelete(UserProfile user, Reviewable item) =>
     item.status != ReviewStatus.approved &&
+    !isCancelled(item) &&
     (user.isReviewer || item.createdBy == user.id);

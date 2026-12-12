@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/formatters.dart';
 import '../../../core/permissions.dart';
 import '../../../core/review_status.dart';
+import '../../../core/widgets/cancel_approval.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../data/sales_models.dart';
@@ -185,6 +186,12 @@ class _ContractScreenState extends State<ContractScreen> {
                               payment: p,
                               onShare: p.status == ReviewStatus.rejected ? null : () => _share(p, k),
                               onDelete: canDelete(user, p) ? () => _deletePayment(p) : null,
+                              onCancel: user.isReviewer && p.status == ReviewStatus.approved
+                                  ? () async {
+                                      final ok = await cancelApproval(context, table: 'payments', id: p.id, what: 'إيصال ${p.receiptNo}');
+                                      if (ok) cubit.load();
+                                    }
+                                  : null,
                             ),
                         ]),
                       ),
@@ -298,7 +305,8 @@ class _PaymentRow extends StatelessWidget {
   final Payment payment;
   final VoidCallback? onShare;
   final VoidCallback? onDelete;
-  const _PaymentRow({required this.payment, this.onShare, this.onDelete});
+  final VoidCallback? onCancel;
+  const _PaymentRow({required this.payment, this.onShare, this.onDelete, this.onCancel});
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +326,7 @@ class _PaymentRow extends StatelessWidget {
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         StatusChip(p.status),
         if (onShare != null) IconButton(tooltip: 'ابعت الإيصال', onPressed: onShare, icon: const Icon(Icons.share_outlined, size: 20)),
+        if (onCancel != null) CancelApprovalButton(onPressed: onCancel!),
         if (onDelete != null) IconButton(tooltip: 'مسح', onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 20)),
       ]),
     );

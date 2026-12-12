@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/formatters.dart';
 import '../../../core/permissions.dart';
 import '../../../core/review_status.dart';
+import '../../../core/widgets/cancel_approval.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../../sales/data/sales_models.dart' show formatDate;
@@ -148,6 +149,13 @@ class TreasuryScreen extends StatelessWidget {
                               ? () => _newTxn(context, txn: Txn.fromLedger(e))
                               : null,
                           onDelete: e.isEditableRow && canDelete(user, e) ? () => _delete(context, e) : null,
+                          onCancel: user.isReviewer && e.status == ReviewStatus.approved
+                              ? () async {
+                                  final ok = await cancelApproval(context,
+                                      table: e.source == 'payment' ? 'payments' : 'transactions', id: e.id, what: e.title);
+                                  if (ok) cubit.load();
+                                }
+                              : null,
                         ),
                     ]),
                   ),
@@ -248,7 +256,8 @@ class _LedgerRow extends StatelessWidget {
   final String? otherLabel;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
-  const _LedgerRow({required this.entry, this.accountLabel, this.otherLabel, this.onEdit, this.onDelete});
+  final VoidCallback? onCancel;
+  const _LedgerRow({required this.entry, this.accountLabel, this.otherLabel, this.onEdit, this.onDelete, this.onCancel});
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +275,8 @@ class _LedgerRow extends StatelessWidget {
 
     return ListTile(
       onTap: onEdit,
+      trailing: onCancel == null ? null : CancelApprovalButton(onPressed: onCancel!),
+      contentPadding: onCancel == null ? null : const EdgeInsetsDirectional.only(start: 16, end: 4),
       leading: CircleAvatar(
         backgroundColor: color.withValues(alpha: 0.12),
         child: Icon(e.icon, color: color, size: 20),

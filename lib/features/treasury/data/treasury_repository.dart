@@ -53,6 +53,11 @@ class TreasuryRepository {
     if (rows.isEmpty) throw const NotAllowedException('مينفعش تمسح حركة معتمدة أو حركة حد تاني');
   }
 
+  /// المراجع بس: يلغي اعتماد تحصيل/حركة/مستخلص (table = payments | transactions | claims)
+  Future<void> cancelApproval(String table, String id, String reason) async {
+    await _db.rpc('cancel_approval', params: {'p_table': table, 'p_id': id, 'p_reason': reason});
+  }
+
   // ---------------- المراجعة ----------------
   Future<List<Txn>> fetchPendingTxns() async {
     final rows = await _db.from('transactions').select(_txnSelect).eq('status', 'pending').order('updated_at', ascending: true);

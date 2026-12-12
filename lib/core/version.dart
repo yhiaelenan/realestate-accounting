@@ -1,3 +1,3 @@
 /// رقم النسخة: لازم يزيد مع كل APK جديد (وكمان في pubspec.yaml وreleases/latest.json)
-const appVersion = '1.0.0';
-const appBuild = 1;
+const appVersion = '1.0.1';
+const appBuild = 2;

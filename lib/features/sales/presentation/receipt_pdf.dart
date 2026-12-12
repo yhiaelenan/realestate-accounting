@@ -17,10 +17,11 @@ const _line = pdfLine;
 const _amber = pdfAmber;
 
 /// إيصال استلام نقدية لقسط (A5) — بيرجع بايتات الـ PDF
-Future<Uint8List> buildReceiptPdf(Payment p, Contract k) async {
+/// [all] = كل تحصيلات العقد، علشان "الباقي" يتحسب وقت الإيصال ده مش النهارده
+Future<Uint8List> buildReceiptPdf(Payment p, Contract k, {List<Payment> all = const []}) async {
   final doc = pw.Document(theme: await loadPdfTheme(), title: 'إيصال ${p.receiptNo}', author: AppConfig.companyName);
   final provisional = p.status != ReviewStatus.approved;
-  final remainingAfter = k.remaining - (provisional ? p.amount : 0);
+  final remainingAfter = remainingAfterPayment(p, k, all);
 
   pw.Widget row(String label, String value, {bool bold = false}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
@@ -125,7 +126,22 @@ pw.Widget _signature(String label, String name) => pw.Column(crossAxisAlignment:
     ]);
 
 /// بيفتح قايمة المشاركة (واتساب وغيره) على الموبايل، وبينزّل الملف على الويب
-Future<void> shareReceipt(Payment p, Contract k) async {
-  final bytes = await buildReceiptPdf(p, k);
+/// الباقي على العميل بعد الدفعة دي بالظبط: السعر − (المقدم والأقساط المعتمدة اللي قبلها + الدفعة دي)
+num remainingAfterPayment(Payment p, Contract k, List<Payment> all) {
+  if (all.isEmpty) return k.remaining - (p.status == ReviewStatus.approved ? 0 : p.amount);
+  bool upTo(Payment x) {
+    final c = x.paidOn.compareTo(p.paidOn);
+    return c < 0 || (c == 0 && x.receiptNo <= p.receiptNo);
+  }
+
+  final before = all
+      .where((x) => x.id != p.id && x.status == ReviewStatus.approved && upTo(x))
+      .fold<num>(0, (s, x) => s + x.amount);
+  final r = k.totalPrice - before - p.amount;
+  return r < 0 ? 0 : r;
+}
+
+Future<void> shareReceipt(Payment p, Contract k, {List<Payment> all = const []}) async {
+  final bytes = await buildReceiptPdf(p, k, all: all);
   await shareFile(bytes, 'receipt-${p.receiptNo}.pdf', pdfMime);
 }

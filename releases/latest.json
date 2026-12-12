@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
-  "build": 2,
+  "version": "1.0.2",
+  "build": 3,
   "apk_url": "https://github.com/yhiaelenan/realestate-accounting/raw/main/releases/agyad-accounting.apk",
-  "notes": "جديد: المراجع يقدر يلغي اعتماد تحصيل أو حركة خزنة أو مستخلص اتعتمد بالغلط."
+  "notes": "تصليح: الإيصال بيكتب الباقي على العميل وقت الإيصال ده. وتحسين الدخول بالإيميل."
 }

@@ -92,7 +92,7 @@ class _ContractScreenState extends State<ContractScreen> {
 
   Future<void> _share(Payment p, Contract k) async {
     try {
-      await shareReceipt(p, k);
+      await shareReceipt(p, k, all: context.read<ContractCubit>().state.payments);
     } catch (_) {
       if (mounted) showMessage(context, 'معرفناش نعمل الإيصال، جرّب تاني', error: true);
     }

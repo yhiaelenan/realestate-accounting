@@ -16,13 +16,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (AppConfig.demo) {
-    final isReviewer = AppConfig.demoRole == 'reviewer';
+    final session = DemoSession();
     runApp(App(
-      auth: DemoAuthRepository(AppConfig.demoRole),
-      projects: DemoProjectsRepository(
-        me: isReviewer ? 'u-reviewer' : 'u-ahmed',
-        isReviewer: isReviewer,
-      ),
+      auth: DemoAuthRepository(session),
+      projects: DemoProjectsRepository(session),
     ));
     return;
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/config.dart';
+import '../../../core/demo/demo_repositories.dart';
 import '../logic/auth_cubit.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -112,6 +114,33 @@ class _LoginScreenState extends State<LoginScreen> {
                                 )
                               : const Text('دخول'),
                         ),
+                        if (AppConfig.demo) ...[
+                          const SizedBox(height: 28),
+                          const Text(
+                            'نسخة تجريبية ببيانات أمثلة: اختار تدخل بأنهي دور',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.black54),
+                          ),
+                          const SizedBox(height: 10),
+                          for (final (key, label) in const [
+                            ('reviewer', 'دخول كمراجع (أ. محمود)'),
+                            ('ahmed', 'دخول كمدخل بيانات (أحمد)'),
+                            ('mohamed', 'دخول كمدخل بيانات (محمد)'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(46)),
+                                onPressed: submitting
+                                    ? null
+                                    : () => context
+                                        .read<AuthCubit>()
+                                        .signIn(demoEmails[key]!, 'demo-only'),
+                                child: Text(label),
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),

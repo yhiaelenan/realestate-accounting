@@ -7,6 +7,8 @@ class AppTheme {
     final scheme = ColorScheme.fromSeed(seedColor: seed);
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'NotoSansArabic',
+      fontFamilyFallback: const ['NotoSans'],
       colorScheme: scheme,
       scaffoldBackgroundColor: const Color(0xFFF6F7F9),
       appBarTheme: AppBarTheme(

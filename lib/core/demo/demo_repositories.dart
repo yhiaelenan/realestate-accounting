@@ -14,35 +14,58 @@ const _users = {
   'u-reviewer': 'أ. محمود (مراجع)',
 };
 
-class DemoAuthRepository implements AuthRepository {
-  final String role;
-  bool _signedIn = true;
-  DemoAuthRepository(this.role);
+/// مين داخل دلوقتي في الوضع التجريبي (مشتركة بين الدخول والبيانات)
+class DemoSession {
+  String? userId;
+  bool get isReviewer => userId == 'u-reviewer';
+}
 
-  String get _id => role == 'reviewer' ? 'u-reviewer' : 'u-ahmed';
+/// إيميلات الدخول التجريبية اللي بتستخدمها أزرار شاشة الدخول
+const demoEmails = {
+  'reviewer': 'reviewer@demo',
+  'ahmed': 'ahmed@demo',
+  'mohamed': 'mohamed@demo',
+};
+
+class DemoAuthRepository implements AuthRepository {
+  final DemoSession session;
+  DemoAuthRepository(this.session);
 
   @override
-  bool get hasSession => _signedIn;
+  bool get hasSession => session.userId != null;
 
   @override
   Future<void> signIn({required String email, required String password}) async {
-    _signedIn = true;
+    await Future.delayed(const Duration(milliseconds: 300));
+    final key = demoEmails.entries
+        .firstWhere((e) => e.value == email.trim(),
+            orElse: () => const MapEntry('', ''))
+        .key;
+    if (key.isEmpty) {
+      throw const NotAllowedException('في الوضع التجريبي ادخل من الأزرار تحت');
+    }
+    session.userId = 'u-$key';
   }
 
   @override
-  Future<void> signOut() async => _signedIn = false;
+  Future<void> signOut() async => session.userId = null;
 
   @override
-  Future<UserProfile> fetchProfile() async =>
-      UserProfile(id: _id, fullName: _users[_id]!, role: role);
+  Future<UserProfile> fetchProfile() async => UserProfile(
+        id: session.userId!,
+        fullName: _users[session.userId]!,
+        role: session.isReviewer ? 'reviewer' : 'entry',
+      );
 }
 
 class DemoProjectsRepository implements ProjectsRepository {
-  final String me;
-  final bool isReviewer;
+  final DemoSession session;
   int _seq = 100;
 
-  DemoProjectsRepository({required this.me, required this.isReviewer});
+  DemoProjectsRepository(this.session);
+
+  String get me => session.userId ?? '';
+  bool get isReviewer => session.isReviewer;
 
   final List<Map<String, dynamic>> _projects = [
     {'id': 'p1', 'name': 'برج النيل', 'location': 'دمياط الجديدة • الحي الأول', 'status': 'approved', 'created_by': 'u-ahmed'},

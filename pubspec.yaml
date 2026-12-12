@@ -23,3 +23,23 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # الخطوط جوه التطبيق علشان العربي يظهر صح حتى من غير نت (رخصة OFL في assets/fonts/OFL.txt)
+  fonts:
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/NotoSansArabic_400Regular.ttf
+        - asset: assets/fonts/NotoSansArabic_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSansArabic_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansArabic_700Bold.ttf
+          weight: 700
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans_400Regular.ttf
+        - asset: assets/fonts/NotoSans_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSans_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSans_700Bold.ttf
+          weight: 700

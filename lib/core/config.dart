@@ -7,7 +7,6 @@ class AppConfig {
 
   /// وضع تجريبي ببيانات أمثلة من غير Supabase: --dart-define=DEMO=true
   static const demo = bool.fromEnvironment('DEMO');
-  static const demoRole = String.fromEnvironment('DEMO_ROLE', defaultValue: 'reviewer');
 
   static bool get isConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;

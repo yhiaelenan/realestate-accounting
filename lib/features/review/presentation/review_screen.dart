@@ -7,6 +7,10 @@ import '../../../core/widgets/common.dart';
 import '../../projects/data/projects_repository.dart';
 import '../../projects/presentation/project_form_screen.dart';
 import '../../projects/presentation/unit_form_screen.dart';
+import '../../sales/data/sales_models.dart';
+import '../../sales/data/sales_repository.dart';
+import '../../sales/presentation/contract_form_screen.dart';
+import '../../sales/presentation/customer_form_screen.dart';
 import '../logic/review_cubit.dart';
 
 /// شاشة المراجع: كل اللي مستني موافقة في مكان واحد
@@ -48,6 +52,7 @@ class ReviewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = context.read<ProjectsRepository>();
+    final sales = context.read<SalesRepository>();
     return Scaffold(
       appBar: AppBar(title: const Text('المراجعة')),
       body: BlocBuilder<ReviewCubit, ReviewState>(
@@ -123,6 +128,74 @@ class ReviewScreen extends StatelessWidget {
                       ),
                     ),
                 ],
+                if (state.customers.isNotEmpty) ...[
+                  _SectionTitle('عملاء (${state.customers.length})'),
+                  for (final c in state.customers)
+                    _ReviewCard(
+                      kind: 'عميل',
+                      title: c.fullName,
+                      lines: [
+                        if ((c.phone ?? '').isNotEmpty) '\u2066${c.phone!}\u2069',
+                        if ((c.nationalId ?? '').isNotEmpty) 'رقم قومي: ${c.nationalId}',
+                        if ((c.address ?? '').isNotEmpty) c.address!,
+                      ],
+                      by: c.creatorName,
+                      onApprove: () => _approve(context, 'customers', c.id),
+                      onReject: () => _reject(context, 'customers', c.id),
+                      onEdit: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CustomerFormScreen(
+                            customer: c,
+                            onSave: _saver(context, (d) => sales.updateCustomer(c.id, d)),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+                if (state.contracts.isNotEmpty) ...[
+                  _SectionTitle('عقود بيع (${state.contracts.length})'),
+                  for (final k in state.contracts)
+                    _ReviewCard(
+                      kind: 'عقد',
+                      title: '${k.customerName} • ${k.unitTitle}',
+                      lines: [
+                        'المشروع: ${k.projectName}',
+                        'السعر ${formatMoney(k.totalPrice)} • مقدم ${formatMoney(k.downPayment)}',
+                        '${k.installmentsCount} قسط ${k.frequency.label} من ${formatDate(k.firstDueDate)}',
+                      ],
+                      by: null,
+                      onApprove: () => _approve(context, 'contracts', k.id),
+                      onReject: () => _reject(context, 'contracts', k.id),
+                      onEdit: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ContractFormScreen(
+                            repo: sales,
+                            customerName: k.customerName ?? '',
+                            contract: k,
+                            onSave: _saver(context, (d) => sales.updateContract(k.id, d)),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+                if (state.payments.isNotEmpty) ...[
+                  _SectionTitle('تحصيلات (${state.payments.length})'),
+                  for (final p in state.payments)
+                    _ReviewCard(
+                      kind: 'تحصيل',
+                      title: '${formatMoney(p.amount)} من ${p.customerName ?? ''}',
+                      lines: [
+                        '${p.installmentLabel} • ${p.method.label} • ${formatDate(p.paidOn)}',
+                        'إيصال رقم ${p.receiptNo}${(p.notes ?? '').isEmpty ? '' : ' • ${p.notes}'}',
+                      ],
+                      by: p.creatorName,
+                      onApprove: () => _approve(context, 'payments', p.id),
+                      onReject: () => _reject(context, 'payments', p.id),
+                      onEdit: null,
+                    ),
+                ],
               ],
             ),
           );
@@ -151,7 +224,7 @@ class _ReviewCard extends StatelessWidget {
   final String? by;
   final VoidCallback onApprove;
   final VoidCallback onReject;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   const _ReviewCard({
     required this.kind,
@@ -202,12 +275,14 @@ class _ReviewCard extends StatelessWidget {
                     label: const Text('رفض'),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  tooltip: 'تعديل',
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                ),
+                if (onEdit != null) ...[
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    tooltip: 'تعديل',
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                  ),
+                ],
               ],
             ),
           ],

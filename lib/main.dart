@@ -11,15 +11,18 @@ import 'features/auth/logic/auth_cubit.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/home/home_shell.dart';
 import 'features/projects/data/projects_repository.dart';
+import 'features/sales/data/sales_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (AppConfig.demo) {
     final session = DemoSession();
+    final projects = DemoProjectsRepository(session);
     runApp(App(
       auth: DemoAuthRepository(session),
-      projects: DemoProjectsRepository(session),
+      projects: projects,
+      sales: DemoSalesRepository(session, projects),
     ));
     return;
   }
@@ -35,13 +38,18 @@ Future<void> main() async {
   );
 
   final client = Supabase.instance.client;
-  runApp(App(auth: AuthRepository(client), projects: ProjectsRepository(client)));
+  runApp(App(
+    auth: AuthRepository(client),
+    projects: ProjectsRepository(client),
+    sales: SalesRepository(client),
+  ));
 }
 
 class App extends StatelessWidget {
   final AuthRepository auth;
   final ProjectsRepository projects;
-  const App({super.key, required this.auth, required this.projects});
+  final SalesRepository sales;
+  const App({super.key, required this.auth, required this.projects, required this.sales});
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +57,7 @@ class App extends StatelessWidget {
       providers: [
         RepositoryProvider<AuthRepository>.value(value: auth),
         RepositoryProvider<ProjectsRepository>.value(value: projects),
+        RepositoryProvider<SalesRepository>.value(value: sales),
       ],
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),

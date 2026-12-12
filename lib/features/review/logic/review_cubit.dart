@@ -5,62 +5,80 @@ import '../../../core/errors.dart';
 import '../../projects/data/project.dart';
 import '../../projects/data/projects_repository.dart';
 import '../../projects/data/unit.dart';
+import '../../sales/data/sales_models.dart';
+import '../../sales/data/sales_repository.dart';
 
 class ReviewState extends Equatable {
   final bool loading;
   final List<Project> projects;
   final List<Unit> units;
+  final List<Customer> customers;
+  final List<Contract> contracts;
+  final List<Payment> payments;
   final String? error;
 
   const ReviewState({
     this.loading = true,
     this.projects = const [],
     this.units = const [],
+    this.customers = const [],
+    this.contracts = const [],
+    this.payments = const [],
     this.error,
   });
 
-  int get total => projects.length + units.length;
+  int get total => projects.length + units.length + customers.length + contracts.length + payments.length;
+
+  ReviewState copyWith({bool? loading, String? error}) => ReviewState(
+        loading: loading ?? this.loading,
+        projects: projects,
+        units: units,
+        customers: customers,
+        contracts: contracts,
+        payments: payments,
+        error: error,
+      );
 
   @override
-  List<Object?> get props => [loading, projects, units, error];
+  List<Object?> get props => [loading, projects, units, customers, contracts, payments, error];
 }
 
 class ReviewCubit extends Cubit<ReviewState> {
-  final ProjectsRepository _repo;
-  ReviewCubit(this._repo) : super(const ReviewState());
+  final ProjectsRepository projectsRepo;
+  final SalesRepository salesRepo;
+  ReviewCubit(this.projectsRepo, this.salesRepo) : super(const ReviewState());
 
   Future<void> load() async {
-    emit(ReviewState(
-        loading: true, projects: state.projects, units: state.units));
+    emit(state.copyWith(loading: true));
     try {
-      final results = await Future.wait([
-        _repo.fetchPendingProjects(),
-        _repo.fetchPendingUnits(),
+      final r = await Future.wait([
+        projectsRepo.fetchPendingProjects(),
+        projectsRepo.fetchPendingUnits(),
+        salesRepo.fetchPendingCustomers(),
+        salesRepo.fetchPendingContracts(),
+        salesRepo.fetchPendingPayments(),
       ]);
       emit(ReviewState(
         loading: false,
-        projects: results[0] as List<Project>,
-        units: results[1] as List<Unit>,
+        projects: r[0] as List<Project>,
+        units: r[1] as List<Unit>,
+        customers: r[2] as List<Customer>,
+        contracts: r[3] as List<Contract>,
+        payments: r[4] as List<Payment>,
       ));
     } catch (e) {
-      emit(ReviewState(
-        loading: false,
-        projects: state.projects,
-        units: state.units,
-        error: friendlyError(e),
-      ));
+      emit(state.copyWith(loading: false, error: friendlyError(e)));
     }
   }
 
-  /// table = 'projects' | 'units'
-  Future<String?> decide(
-    String table,
-    String id, {
-    required bool approve,
-    String? reason,
-  }) async {
+  /// table = projects | units | customers | contracts | payments
+  Future<String?> decide(String table, String id, {required bool approve, String? reason}) async {
     try {
-      await _repo.setReview(table, id, approve: approve, reason: reason);
+      if (table == 'projects' || table == 'units') {
+        await projectsRepo.setReview(table, id, approve: approve, reason: reason);
+      } else {
+        await salesRepo.setReview(table, id, approve: approve, reason: reason);
+      }
       await load();
       return null;
     } catch (e) {

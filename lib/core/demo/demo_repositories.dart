@@ -6,6 +6,8 @@ import '../../features/auth/data/user_profile.dart';
 import '../../features/projects/data/project.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/projects/data/unit.dart';
+import '../../features/sales/data/sales_models.dart';
+import '../../features/sales/data/sales_repository.dart';
 import '../errors.dart';
 
 const _users = {
@@ -215,5 +217,389 @@ class DemoProjectsRepository implements ProjectsRepository {
     final row = rows.firstWhere((r) => r['id'] == id);
     row['status'] = approve ? 'approved' : 'rejected';
     row['reject_reason'] = approve ? null : reason;
+  }
+}
+
+// =====================================================================
+// المبيعات في الوضع التجريبي (نفس قواعد 002_phase2_sales.sql)
+// =====================================================================
+class DemoSalesRepository implements SalesRepository {
+  final DemoSession session;
+  final DemoProjectsRepository projects;
+  DemoSalesRepository(this.session, this.projects);
+
+  String get me => session.userId ?? '';
+  bool get isReviewer => session.isReviewer;
+  int _seq = 500;
+  int _receipt = 1;
+
+  final List<Map<String, dynamic>> _customers = [
+    {'id': 'c1', 'full_name': 'محمد السيد', 'phone': '0100 123 4567', 'status': 'approved', 'created_by': 'u-ahmed'},
+    {'id': 'c2', 'full_name': 'سارة عبد الله', 'phone': '0112 555 7788', 'status': 'approved', 'created_by': 'u-mohamed'},
+    {'id': 'c3', 'full_name': 'كريم فؤاد', 'phone': '0122 987 6543', 'status': 'pending', 'created_by': 'u-ahmed'},
+  ];
+  final List<Map<String, dynamic>> _contracts = [];
+  final List<Map<String, dynamic>> _installments = [];
+  final List<Map<String, dynamic>> _payments = [];
+  bool _seeded = false;
+
+  DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  // عقود جاهزة: محمد اشترى شقة 12، وسارة اشترت الفيلا
+  void _seed() {
+    if (_seeded) return;
+    _seeded = true;
+    final t = _today;
+    _contracts.addAll([
+      {'id': 'k1', 'customer_id': 'c1', 'unit_id': 'x1', 'contract_date': dbDate(DateTime(t.year, t.month - 7, 1)), 'total_price': 1250000, 'down_payment': 250000, 'installments_count': 25, 'frequency': 'monthly', 'first_due_date': dbDate(DateTime(t.year, t.month - 6, 1)), 'status': 'approved', 'created_by': 'u-ahmed'},
+      {'id': 'k2', 'customer_id': 'c2', 'unit_id': 'x5', 'contract_date': dbDate(DateTime(t.year, t.month - 2, 15)), 'total_price': 7500000, 'down_payment': 1500000, 'installments_count': 8, 'frequency': 'quarterly', 'first_due_date': dbDate(DateTime(t.year, t.month + 1, 15)), 'status': 'approved', 'created_by': 'u-mohamed'},
+    ]);
+    for (final c in _contracts) {
+      _generate(c);
+    }
+    // محمد دفع المقدم و5 أقساط، والسادس متأخر
+    for (final i in _installments.where((i) => i['contract_id'] == 'k1' && (i['seq'] as int) <= 5)) {
+      _payments.add({'id': 'pay${_seq++}', 'receipt_no': _receipt++, 'installment_id': i['id'], 'amount': i['amount'], 'paid_on': i['due_date'], 'method': 'cash', 'status': 'approved', 'created_by': 'u-ahmed'});
+    }
+    final s0 = _installments.firstWhere((i) => i['contract_id'] == 'k2' && i['seq'] == 0);
+    _payments.add({'id': 'pay${_seq++}', 'receipt_no': _receipt++, 'installment_id': s0['id'], 'amount': 1500000, 'paid_on': s0['due_date'], 'method': 'cheque', 'status': 'approved', 'created_by': 'u-mohamed'});
+  }
+
+  void _generate(Map<String, dynamic> c) {
+    if (_installments.any((i) => i['contract_id'] == c['id'])) return;
+    final total = (c['total_price'] as num) * 100;
+    final down = (c['down_payment'] as num) * 100;
+    final n = c['installments_count'] as int;
+    final first = DateTime.parse(c['first_due_date'] as String);
+    final step = PayFrequency.fromDb(c['frequency']).months;
+    if (down > 0) {
+      _installments.add({'id': 'i${_seq++}', 'contract_id': c['id'], 'seq': 0, 'due_date': c['contract_date'], 'amount': down / 100});
+    }
+    if (n == 0) return;
+    final rest = (total - down).round();
+    final base = rest ~/ n;
+    for (var k = 1; k <= n; k++) {
+      final d = DateTime(first.year, first.month + step * (k - 1), 1);
+      final day = first.day.clamp(1, DateTime(d.year, d.month + 1, 0).day);
+      _installments.add({
+        'id': 'i${_seq++}', 'contract_id': c['id'], 'seq': k,
+        'due_date': dbDate(DateTime(d.year, d.month, day)),
+        'amount': (k == n ? rest - base * (n - 1) : base) / 100,
+      });
+    }
+  }
+
+  Map<String, dynamic> _unit(String id) => projects._units.firstWhere((u) => u['id'] == id);
+
+  Map<String, dynamic> _installmentView(Map<String, dynamic> i) {
+    final pays = _payments.where((p) => p['installment_id'] == i['id']);
+    final paid = pays.where((p) => p['status'] == 'approved').fold<num>(0, (s, p) => s + (p['amount'] as num));
+    final pending = pays.where((p) => p['status'] == 'pending').fold<num>(0, (s, p) => s + (p['amount'] as num));
+    final due = DateTime.parse(i['due_date'] as String);
+    final amount = i['amount'] as num;
+    final state = paid >= amount
+        ? 'paid'
+        : due.isBefore(_today)
+            ? 'late'
+            : paid > 0
+                ? 'partial'
+                : 'upcoming';
+    return {...i, 'paid': paid, 'pending_amount': pending, 'pay_state': state};
+  }
+
+  Map<String, dynamic> _contractView(Map<String, dynamic> c) {
+    final u = _unit(c['unit_id'] as String);
+    final p = projects._projects.firstWhere((p) => p['id'] == u['project_id']);
+    final inst = _installments.where((i) => i['contract_id'] == c['id']).map(_installmentView).toList();
+    final paid = inst.fold<num>(0, (s, i) => s + (i['paid'] as num));
+    final late = inst.where((i) => i['pay_state'] == 'late').fold<num>(0, (s, i) => s + (i['amount'] as num) - (i['paid'] as num));
+    final next = inst.where((i) => i['pay_state'] != 'paid').map((i) => i['due_date'] as String).toList()..sort();
+    final b = u['building'] as String?;
+    return {
+      ...c,
+      'customer_name': _customers.firstWhere((x) => x['id'] == c['customer_id'])['full_name'],
+      'unit_title': '${u['unit_type']} ${u['unit_number']}${(b ?? '').isEmpty ? '' : ' • عمارة $b'}',
+      'project_name': p['name'],
+      'paid': paid,
+      'late_amount': late,
+      'next_due_date': next.isEmpty ? null : next.first,
+      'creator': {'full_name': _users[c['created_by']]},
+    };
+  }
+
+  Map<String, dynamic> _customerView(Map<String, dynamic> c) {
+    final mine = _contracts.where((k) => k['customer_id'] == c['id'] && k['status'] != 'rejected');
+    return {
+      ...c,
+      'contracts_count': mine.length,
+      'late_amount': mine.map(_contractView).fold<num>(0, (s, k) => s + (k['late_amount'] as num)),
+      'creator': {'full_name': _users[c['created_by']]},
+    };
+  }
+
+  Map<String, dynamic> _paymentView(Map<String, dynamic> p) {
+    final i = _installments.firstWhere((i) => i['id'] == p['installment_id']);
+    final c = _contracts.firstWhere((c) => c['id'] == i['contract_id']);
+    final cu = _customers.firstWhere((x) => x['id'] == c['customer_id']);
+    return {
+      ...p,
+      'creator': {'full_name': _users[p['created_by']]},
+      'installment': {'seq': i['seq'], 'contract_id': c['id'], 'contract': {'id': c['id'], 'customer': {'full_name': cu['full_name']}}},
+    };
+  }
+
+  Future<void> _delay() => Future.delayed(const Duration(milliseconds: 250));
+
+  Map<String, dynamic> _insert(Map<String, dynamic> data) => {
+        ...data,
+        'id': 'n${_seq++}',
+        'created_by': me,
+        'status': isReviewer ? 'approved' : 'pending',
+        'reject_reason': null,
+      };
+
+  void _checkCanEdit(Map<String, dynamic> row) {
+    if (!isReviewer && (row['created_by'] != me || row['status'] == 'approved')) {
+      throw const NotAllowedException('مش مسموح لك تعدّل البيانات دي');
+    }
+  }
+
+  void _checkCanDelete(Map<String, dynamic> row) {
+    if (row['status'] == 'approved' || (!isReviewer && row['created_by'] != me)) {
+      throw const NotAllowedException('مينفعش تمسح بيانات معتمدة أو بيانات حد تاني');
+    }
+  }
+
+  // ---------------- العملاء ----------------
+  @override
+  Future<List<Customer>> fetchCustomers() async {
+    _seed();
+    await _delay();
+    final list = _customers.map(_customerView).map(Customer.fromMap).toList()
+      ..sort((a, b) => a.fullName.compareTo(b.fullName));
+    return list;
+  }
+
+  @override
+  Future<Customer> fetchCustomer(String id) async {
+    _seed();
+    await _delay();
+    return Customer.fromMap(_customerView(_customers.firstWhere((c) => c['id'] == id)));
+  }
+
+  @override
+  Future<void> createCustomer(Map<String, dynamic> data) async {
+    await _delay();
+    _customers.add(_insert(data));
+  }
+
+  @override
+  Future<void> updateCustomer(String id, Map<String, dynamic> data) async {
+    await _delay();
+    final row = _customers.firstWhere((c) => c['id'] == id);
+    _checkCanEdit(row);
+    row.addAll(data);
+    if (!isReviewer) {
+      row['status'] = 'pending';
+      row['reject_reason'] = null;
+    }
+  }
+
+  @override
+  Future<void> deleteCustomer(String id) async {
+    await _delay();
+    final row = _customers.firstWhere((c) => c['id'] == id);
+    _checkCanDelete(row);
+    if (_contracts.any((k) => k['customer_id'] == id)) {
+      throw const NotAllowedException('مينفعش، فيه عقود مرتبطة بالعميل');
+    }
+    _customers.remove(row);
+  }
+
+  // ---------------- العقود ----------------
+  @override
+  Future<List<Contract>> fetchContracts(String customerId) async {
+    _seed();
+    await _delay();
+    return _contracts.where((k) => k['customer_id'] == customerId).map(_contractView).map(Contract.fromMap).toList();
+  }
+
+  @override
+  Future<Contract> fetchContract(String id) async {
+    _seed();
+    await _delay();
+    return Contract.fromMap(_contractView(_contracts.firstWhere((k) => k['id'] == id)));
+  }
+
+  @override
+  Future<List<AvailableUnit>> fetchAvailableUnits() async {
+    await _delay();
+    return projects._units
+        .where((u) => u['status'] == 'approved' && u['sale_state'] == 'available')
+        .map((u) => AvailableUnit.fromMap({
+              ...u,
+              'project': {'name': projects._projects.firstWhere((p) => p['id'] == u['project_id'])['name']},
+            }))
+        .toList();
+  }
+
+  void _validateContract(Map<String, dynamic> c) {
+    final total = num.parse('${c['total_price']}');
+    final down = num.parse('${c['down_payment']}');
+    final n = int.parse('${c['installments_count']}');
+    if (down > total) throw const NotAllowedException('المقدم أكبر من سعر البيع');
+    if (n == 0 && down != total) throw const NotAllowedException('لو مفيش أقساط لازم المقدم يساوي السعر');
+  }
+
+  void _applyUnitState(Map<String, dynamic> c) {
+    final u = _unit(c['unit_id'] as String);
+    u['sale_state'] = switch (c['status']) {
+      'approved' => 'sold',
+      'rejected' => 'available',
+      _ => 'reserved',
+    };
+    if (c['status'] == 'approved') _generate(c);
+  }
+
+  Map<String, dynamic> _normalize(Map<String, dynamic> data) => {
+        ...data,
+        if (data.containsKey('total_price')) 'total_price': num.parse('${data['total_price']}'),
+        if (data.containsKey('down_payment')) 'down_payment': num.parse('${data['down_payment']}'),
+        if (data.containsKey('installments_count')) 'installments_count': int.parse('${data['installments_count']}'),
+      };
+
+  @override
+  Future<void> createContract(Map<String, dynamic> data) async {
+    await _delay();
+    final u = _unit(data['unit_id'] as String);
+    if (u['status'] != 'approved') throw const NotAllowedException('الوحدة لسه متعتمدتش');
+    if (u['sale_state'] != 'available') throw const NotAllowedException('الوحدة دي مش متاحة للبيع');
+    _validateContract(data);
+    final row = _insert(_normalize(data));
+    if (row['status'] == 'approved' &&
+        _customers.firstWhere((c) => c['id'] == row['customer_id'])['status'] != 'approved') {
+      throw const NotAllowedException('اعتمد العميل الأول قبل العقد');
+    }
+    _contracts.add(row);
+    _applyUnitState(row);
+  }
+
+  @override
+  Future<void> updateContract(String id, Map<String, dynamic> data) async {
+    await _delay();
+    final row = _contracts.firstWhere((k) => k['id'] == id);
+    _checkCanEdit(row);
+    if (row['status'] == 'approved') throw const NotAllowedException('العقد معتمد ومينفعش أرقامه تتغير');
+    final merged = {...row, ..._normalize(data)};
+    _validateContract(merged);
+    if (merged['unit_id'] != row['unit_id']) {
+      final nu = _unit(merged['unit_id'] as String);
+      if (nu['sale_state'] != 'available') throw const NotAllowedException('الوحدة دي مش متاحة للبيع');
+      _unit(row['unit_id'] as String)['sale_state'] = 'available';
+    }
+    row.addAll(_normalize(data));
+    if (!isReviewer) {
+      row['status'] = 'pending';
+      row['reject_reason'] = null;
+    }
+    _applyUnitState(row);
+  }
+
+  @override
+  Future<void> deleteContract(String id) async {
+    await _delay();
+    final row = _contracts.firstWhere((k) => k['id'] == id);
+    _checkCanDelete(row);
+    _unit(row['unit_id'] as String)['sale_state'] = 'available';
+    _contracts.remove(row);
+  }
+
+  @override
+  Future<List<Installment>> fetchInstallments(String contractId) async {
+    _seed();
+    await _delay();
+    final list = _installments.where((i) => i['contract_id'] == contractId).map(_installmentView).map(Installment.fromMap).toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
+  }
+
+  // ---------------- التحصيلات ----------------
+  @override
+  Future<List<Payment>> fetchPayments(String contractId) async {
+    _seed();
+    await _delay();
+    final ids = _installments.where((i) => i['contract_id'] == contractId).map((i) => i['id']).toSet();
+    final list = _payments.where((p) => ids.contains(p['installment_id'])).map(_paymentView).map(Payment.fromMap).toList()
+      ..sort((a, b) => b.receiptNo.compareTo(a.receiptNo));
+    return list;
+  }
+
+  @override
+  Future<void> createPayment(Map<String, dynamic> data) async {
+    await _delay();
+    final i = _installments.firstWhere((i) => i['id'] == data['installment_id']);
+    final c = _contracts.firstWhere((c) => c['id'] == i['contract_id']);
+    if (c['status'] != 'approved') throw const NotAllowedException('العقد لسه متعتمدش');
+    final amount = num.parse('${data['amount']}');
+    final collected = _payments
+        .where((p) => p['installment_id'] == i['id'] && p['status'] != 'rejected')
+        .fold<num>(0, (s, p) => s + (p['amount'] as num));
+    final left = (i['amount'] as num) - collected;
+    if (amount > left) {
+      throw NotAllowedException('المبلغ أكبر من الباقي من القسط (الباقي ${left.toStringAsFixed(2)})');
+    }
+    _payments.add({..._insert({...data, 'amount': amount}), 'receipt_no': _receipt++});
+  }
+
+  @override
+  Future<void> deletePayment(String id) async {
+    await _delay();
+    final row = _payments.firstWhere((p) => p['id'] == id);
+    _checkCanDelete(row);
+    _payments.remove(row);
+  }
+
+  // ---------------- المراجعة ----------------
+  @override
+  Future<List<Customer>> fetchPendingCustomers() async {
+    _seed();
+    await _delay();
+    return _customers.where((c) => c['status'] == 'pending').map(_customerView).map(Customer.fromMap).toList();
+  }
+
+  @override
+  Future<List<Contract>> fetchPendingContracts() async {
+    _seed();
+    await _delay();
+    return _contracts.where((c) => c['status'] == 'pending').map(_contractView).map(Contract.fromMap).toList();
+  }
+
+  @override
+  Future<List<Payment>> fetchPendingPayments() async {
+    _seed();
+    await _delay();
+    return _payments.where((p) => p['status'] == 'pending').map(_paymentView).map(Payment.fromMap).toList();
+  }
+
+  @override
+  Future<void> setReview(String table, String id, {required bool approve, String? reason}) async {
+    await _delay();
+    if (!isReviewer) throw const NotAllowedException('المراجعة للمراجع بس');
+    final rows = switch (table) {
+      'customers' => _customers,
+      'contracts' => _contracts,
+      _ => _payments,
+    };
+    final row = rows.firstWhere((r) => r['id'] == id);
+    if (table == 'contracts' && approve &&
+        _customers.firstWhere((c) => c['id'] == row['customer_id'])['status'] != 'approved') {
+      throw const NotAllowedException('اعتمد العميل الأول قبل العقد');
+    }
+    row['status'] = approve ? 'approved' : 'rejected';
+    row['reject_reason'] = approve ? null : reason;
+    if (table == 'contracts') _applyUnitState(row);
   }
 }

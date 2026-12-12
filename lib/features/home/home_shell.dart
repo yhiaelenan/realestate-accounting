@@ -8,6 +8,10 @@ import '../parties/presentation/parties_screen.dart';
 import '../projects/data/projects_repository.dart';
 import '../projects/logic/projects_cubit.dart';
 import '../projects/presentation/projects_screen.dart';
+import '../reports/data/reports_repository.dart';
+import '../reports/logic/dashboard_cubit.dart';
+import '../reports/presentation/home_screen.dart';
+import '../reports/presentation/reports_screen.dart';
 import '../review/logic/review_cubit.dart';
 import '../review/presentation/review_screen.dart';
 import '../sales/data/sales_repository.dart';
@@ -29,18 +33,29 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  /// بيروح لتاب ويحدّث بياناته
+  void _go(BuildContext context, int i) {
+    setState(() => _index = i);
+    if (i == 0) context.read<DashboardCubit>().load();
+    if (i == 1) context.read<CustomersCubit>().load();
+    if (i == 2) context.read<TreasuryCubit>().load();
+    if (widget.user.isReviewer && i == 3) context.read<ReviewCubit>().load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = context.read<ProjectsRepository>();
     final sales = context.read<SalesRepository>();
     final treasury = context.read<TreasuryRepository>();
     final parties = context.read<PartiesRepository>();
+    final reports = context.read<ReportsRepository>();
     final isReviewer = widget.user.isReviewer;
 
     return RepositoryProvider.value(
       value: widget.user,
       child: MultiBlocProvider(
         providers: [
+          BlocProvider(create: (_) => DashboardCubit(reports)..load()),
           BlocProvider(create: (_) => ProjectsCubit(repo)..load()),
           BlocProvider(create: (_) => CustomersCubit(sales)..load()),
           BlocProvider(create: (_) => TreasuryCubit(treasury)..load()),
@@ -48,7 +63,11 @@ class _HomeShellState extends State<HomeShell> {
         ],
         child: Builder(builder: (context) {
           final pages = <Widget>[
-            const ProjectsScreen(),
+            HomeScreen(
+              onOpenCustomers: () => _go(context, 1),
+              onOpenTreasury: () => _go(context, 2),
+              onOpenReview: isReviewer ? () => _go(context, 3) : null,
+            ),
             const CustomersScreen(),
             const TreasuryScreen(),
             if (isReviewer) const ReviewScreen(),
@@ -58,19 +77,12 @@ class _HomeShellState extends State<HomeShell> {
             body: IndexedStack(index: _index, children: pages),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
-              onDestinationSelected: (i) {
-                setState(() => _index = i);
-                // تحديث البيانات لما يرجع للتاب
-                if (i == 0) context.read<ProjectsCubit>().load();
-                if (i == 1) context.read<CustomersCubit>().load();
-                if (i == 2) context.read<TreasuryCubit>().load();
-                if (isReviewer && i == 3) context.read<ReviewCubit>().load();
-              },
+              onDestinationSelected: (i) => _go(context, i),
               destinations: [
                 const NavigationDestination(
-                  icon: Icon(Icons.apartment_outlined),
-                  selectedIcon: Icon(Icons.apartment),
-                  label: 'المشاريع',
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'الرئيسية',
                 ),
                 const NavigationDestination(
                   icon: Icon(Icons.people_outline),
@@ -124,6 +136,40 @@ class _MorePage extends StatelessWidget {
               leading: const CircleAvatar(child: Icon(Icons.person)),
               title: Text(user.fullName),
               subtitle: Text(user.roleLabel),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.apartment_outlined),
+              title: const Text('المشاريع والوحدات'),
+              subtitle: const Text('المشاريع وكل وحدة وحالة بيعها'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () {
+                final cubit = context.read<ProjectsCubit>()..load();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => MultiRepositoryProvider(
+                      providers: [
+                        RepositoryProvider.value(value: user),
+                        RepositoryProvider.value(value: context.read<ProjectsRepository>()),
+                      ],
+                      child: BlocProvider.value(value: cubit, child: const ProjectsScreen()),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.bar_chart_rounded),
+              title: const Text('التقارير'),
+              subtitle: const Text('المتأخرات • كشف الخزنة • المشاريع • Excel'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.push(context, ReportsScreen.route(context)),
             ),
           ),
           const SizedBox(height: 8),

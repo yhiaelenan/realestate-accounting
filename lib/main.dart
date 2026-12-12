@@ -12,6 +12,7 @@ import 'features/auth/presentation/login_screen.dart';
 import 'features/home/home_shell.dart';
 import 'features/projects/data/projects_repository.dart';
 import 'features/parties/data/parties_repository.dart';
+import 'features/reports/data/reports_repository.dart';
 import 'features/sales/data/sales_repository.dart';
 import 'features/treasury/data/treasury_repository.dart';
 
@@ -23,12 +24,14 @@ Future<void> main() async {
     final projects = DemoProjectsRepository(session);
     final sales = DemoSalesRepository(session, projects);
     final treasury = DemoTreasuryRepository(session, sales);
+    final parties = DemoPartiesRepository(session, treasury);
     runApp(App(
       auth: DemoAuthRepository(session),
       projects: projects,
       sales: sales,
       treasury: treasury,
-      parties: DemoPartiesRepository(session, treasury),
+      parties: parties,
+      reports: DemoReportsRepository(session, treasury, parties),
     ));
     return;
   }
@@ -50,6 +53,7 @@ Future<void> main() async {
     sales: SalesRepository(client),
     treasury: TreasuryRepository(client),
     parties: PartiesRepository(client),
+    reports: ReportsRepository(client),
   ));
 }
 
@@ -59,6 +63,7 @@ class App extends StatelessWidget {
   final SalesRepository sales;
   final TreasuryRepository treasury;
   final PartiesRepository parties;
+  final ReportsRepository reports;
   const App({
     super.key,
     required this.auth,
@@ -66,6 +71,7 @@ class App extends StatelessWidget {
     required this.sales,
     required this.treasury,
     required this.parties,
+    required this.reports,
   });
 
   @override
@@ -77,6 +83,7 @@ class App extends StatelessWidget {
         RepositoryProvider<SalesRepository>.value(value: sales),
         RepositoryProvider<TreasuryRepository>.value(value: treasury),
         RepositoryProvider<PartiesRepository>.value(value: parties),
+        RepositoryProvider<ReportsRepository>.value(value: reports),
       ],
       child: BlocProvider(
         create: (context) => AuthCubit(context.read<AuthRepository>())..start(),

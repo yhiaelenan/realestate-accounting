@@ -1,37 +1,24 @@
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../core/config.dart';
+import '../../../core/pdf_kit.dart';
+import '../../../core/share/file_share.dart';
 import '../../../core/formatters.dart';
 import '../../../core/review_status.dart';
 import '../../../core/tafqeet.dart';
 import '../data/sales_models.dart';
 
-const _teal = PdfColor.fromInt(0xFF0F766E);
-const _grey = PdfColor.fromInt(0xFF64748B);
-const _line = PdfColor.fromInt(0xFFE2E8F0);
-const _amber = PdfColor.fromInt(0xFFD97706);
-
-pw.ThemeData? _theme;
-
-Future<pw.ThemeData> _loadTheme() async {
-  if (_theme != null) return _theme!;
-  Future<pw.Font> f(String name) async => pw.Font.ttf(await rootBundle.load('assets/fonts/$name.ttf'));
-  _theme = pw.ThemeData.withFont(
-    base: await f('NotoSansArabic_400Regular'),
-    bold: await f('NotoSansArabic_700Bold'),
-    fontFallback: [await f('NotoSans_400Regular')],
-  );
-  return _theme!;
-}
+const _teal = pdfTeal;
+const _grey = pdfGrey;
+const _line = pdfLine;
+const _amber = pdfAmber;
 
 /// إيصال استلام نقدية لقسط (A5) — بيرجع بايتات الـ PDF
 Future<Uint8List> buildReceiptPdf(Payment p, Contract k) async {
-  final doc = pw.Document(theme: await _loadTheme(), title: 'إيصال ${p.receiptNo}', author: AppConfig.companyName);
+  final doc = pw.Document(theme: await loadPdfTheme(), title: 'إيصال ${p.receiptNo}', author: AppConfig.companyName);
   final provisional = p.status != ReviewStatus.approved;
   final remainingAfter = k.remaining - (provisional ? p.amount : 0);
 
@@ -140,5 +127,5 @@ pw.Widget _signature(String label, String name) => pw.Column(crossAxisAlignment:
 /// بيفتح قايمة المشاركة (واتساب وغيره) على الموبايل، وبينزّل الملف على الويب
 Future<void> shareReceipt(Payment p, Contract k) async {
   final bytes = await buildReceiptPdf(p, k);
-  await Printing.sharePdf(bytes: bytes, filename: 'receipt-${p.receiptNo}.pdf');
+  await shareFile(bytes, 'receipt-${p.receiptNo}.pdf', pdfMime);
 }

@@ -13,6 +13,9 @@ import '../../treasury/data/treasury_repository.dart';
 import '../data/parties_repository.dart';
 import '../data/party_models.dart';
 import '../logic/parties_cubits.dart';
+import '../../../core/share/file_share.dart';
+import '../../reports/presentation/reports_screen.dart' show runExport;
+import '../../reports/report_pdfs.dart';
 import 'claim_form_screen.dart';
 import 'party_form_screen.dart';
 
@@ -110,6 +113,15 @@ class PartyScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(p?.name ?? ''),
             actions: [
+              if (p != null)
+                IconButton(
+                  tooltip: 'كشف حساب PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () => runExport(
+                    context,
+                    () async => (await partyStatementPdf(p, state.claims, state.payments), 'statement-${p.name}.pdf', pdfMime),
+                  ),
+                ),
               if (p != null && (canEdit(user, p) || canDelete(user, p)))
                 PopupMenuButton<String>(
                   onSelected: (v) {

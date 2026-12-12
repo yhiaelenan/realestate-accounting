@@ -6,6 +6,8 @@ import '../../features/auth/data/user_profile.dart';
 import '../../features/parties/data/parties_repository.dart';
 import '../../features/parties/data/party_models.dart';
 import '../../features/projects/data/project.dart';
+import '../../features/reports/data/reports_models.dart';
+import '../../features/reports/data/reports_repository.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/projects/data/unit.dart';
 import '../../features/sales/data/sales_models.dart';
@@ -1041,5 +1043,189 @@ class DemoPartiesRepository implements PartiesRepository {
     } else {
       await updateClaim(id, d);
     }
+  }
+}
+
+
+class DemoReportsRepository implements ReportsRepository {
+  final DemoSession session;
+  final DemoTreasuryRepository treasury;
+  final DemoPartiesRepository parties;
+  DemoReportsRepository(this.session, this.treasury, this.parties);
+
+  DemoSalesRepository get sales => treasury.sales;
+  DemoProjectsRepository get projects => sales.projects;
+
+  Future<void> _delay() => Future.delayed(const Duration(milliseconds: 250));
+
+  void _seed() {
+    sales._seed();
+    treasury._seed();
+  }
+
+  DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// أقساط العقود المعتمدة مع بيانات العقد
+  List<Map<String, dynamic>> _dueRows() {
+    _seed();
+    final out = <Map<String, dynamic>>[];
+    for (final c in sales._contracts.where((c) => c['status'] == 'approved')) {
+      final cv = sales._contractView(c);
+      final cu = sales._customers.firstWhere((x) => x['id'] == c['customer_id']);
+      for (final i in sales._installments.where((i) => i['contract_id'] == c['id']).map(sales._installmentView)) {
+        final due = DateTime.parse(i['due_date'] as String);
+        out.add({
+          ...i,
+          'remaining': (i['amount'] as num) - (i['paid'] as num),
+          'days_late': _today.difference(due).inDays,
+          'customer_id': c['customer_id'],
+          'customer_name': cv['customer_name'],
+          'phone': cu['phone'],
+          'unit_title': cv['unit_title'],
+          'project_name': cv['project_name'],
+        });
+      }
+    }
+    return out;
+  }
+
+  List<Map<String, dynamic>> _late() =>
+      _dueRows().where((r) => r['pay_state'] == 'late').toList()..sort((a, b) => (b['days_late'] as int).compareTo(a['days_late'] as int));
+
+  List<Map<String, dynamic>> _upcoming(int days) => _dueRows().where((r) {
+        final d = DateTime.parse(r['due_date'] as String);
+        return (r['pay_state'] == 'upcoming' || r['pay_state'] == 'partial') && !d.isBefore(_today) && !d.isAfter(_today.add(Duration(days: days)));
+      }).toList()
+        ..sort((a, b) => (a['due_date'] as String).compareTo(b['due_date'] as String));
+
+  @override
+  Future<DashboardSummary> fetchDashboard() async {
+    _seed();
+    await _delay();
+    final monthStart = DateTime(_today.year, _today.month, 1);
+    bool inMonth(Object? d) => d != null && !DateTime.parse('$d').isBefore(monthStart);
+    num sumTx(String kind) => treasury._txns
+        .where((t) => t['status'] == 'approved' && t['kind'] == kind && inMonth(t['txn_date']))
+        .fold<num>(0, (s, t) => s + (t['amount'] as num));
+    final late = _late();
+    final units = projects._units.where((u) => u['status'] == 'approved');
+    int pending(List<Map<String, dynamic>> rows) => rows.where((r) => r['status'] == 'pending').length;
+    return DashboardSummary.fromMap({
+      'collected_month': sales._payments
+          .where((p) => p['status'] == 'approved' && inMonth(p['paid_on']))
+          .fold<num>(0, (s, p) => s + (p['amount'] as num)),
+      'expenses_month': sumTx('expense'),
+      'income_month': sumTx('income'),
+      'late_total': late.fold<num>(0, (s, r) => s + (r['remaining'] as num)),
+      'late_customers': late.map((r) => r['customer_id']).toSet().length,
+      'cash_total': treasury._accounts.where((a) => a['is_active'] == true).map(treasury._balanceRow).fold<num>(0, (s, a) => s + (a['balance'] as num)),
+      'due_to_parties': parties._parties
+          .where((p) => p['status'] == 'approved')
+          .map(parties._partyView)
+          .where((p) => (p['balance'] as num) > 0)
+          .fold<num>(0, (s, p) => s + (p['balance'] as num)),
+      'units_available': units.where((u) => u['sale_state'] == 'available').length,
+      'units_reserved': units.where((u) => u['sale_state'] == 'reserved').length,
+      'units_sold': units.where((u) => u['sale_state'] == 'sold').length,
+      'pending_reviews': pending(projects._projects) + pending(projects._units) + pending(sales._customers) + pending(sales._contracts) +
+          pending(sales._payments) + pending(treasury._txns) + pending(parties._parties) + pending(parties._claims),
+      'upcoming': _upcoming(14).take(8).toList(),
+      'late': late.take(8).toList(),
+    });
+  }
+
+  @override
+  Future<List<DueItem>> fetchLate() async {
+    await _delay();
+    return _late().map(DueItem.fromMap).toList();
+  }
+
+  @override
+  Future<List<DueItem>> fetchUpcoming({int days = 30}) async {
+    await _delay();
+    return _upcoming(days).map(DueItem.fromMap).toList();
+  }
+
+  @override
+  Future<List<ProjectSummary>> fetchProjectSummaries() async {
+    _seed();
+    await _delay();
+    final out = <ProjectSummary>[];
+    for (final p in projects._projects.where((p) => p['status'] == 'approved')) {
+      final units = projects._units.where((u) => u['project_id'] == p['id'] && u['status'] == 'approved').toList();
+      final unitIds = units.map((u) => u['id']).toSet();
+      final cs = sales._contracts.where((c) => c['status'] == 'approved' && unitIds.contains(c['unit_id'])).map(sales._contractView);
+      num tx(String kind) => treasury._txns
+          .where((t) => t['project_id'] == p['id'] && t['status'] == 'approved' && t['kind'] == kind)
+          .fold<num>(0, (s, t) => s + (t['amount'] as num));
+      out.add(ProjectSummary.fromMap({
+        'id': p['id'],
+        'name': p['name'],
+        'units_total': units.length,
+        'units_available': units.where((u) => u['sale_state'] == 'available').length,
+        'units_reserved': units.where((u) => u['sale_state'] == 'reserved').length,
+        'units_sold': units.where((u) => u['sale_state'] == 'sold').length,
+        'sales_total': cs.fold<num>(0, (s, c) => s + (c['total_price'] as num)),
+        'collected': cs.fold<num>(0, (s, c) => s + (c['paid'] as num)),
+        'late_amount': cs.fold<num>(0, (s, c) => s + (c['late_amount'] as num)),
+        'expenses': tx('expense'),
+        'other_income': tx('income'),
+        'claims_total': parties._claims
+            .where((c) => c['project_id'] == p['id'] && c['status'] == 'approved')
+            .fold<num>(0, (s, c) => s + parties._net(c)),
+      }));
+    }
+    return out..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<List<ExpenseRow>> fetchExpenseBreakdown() async {
+    _seed();
+    await _delay();
+    final groups = <String, Map<String, dynamic>>{};
+    for (final t in treasury._txns.where((t) => t['status'] == 'approved' && t['kind'] == 'expense')) {
+      final d = DateTime.parse(t['txn_date'] as String);
+      final month = dbDate(DateTime(d.year, d.month, 1));
+      final cat = (t['category'] ?? 'بدون بند') as String;
+      final key = '${t['project_id']}|$cat|$month';
+      final g = groups.putIfAbsent(key, () => {'project_id': t['project_id'], 'category': cat, 'month': month, 'total': 0, 'entries': 0});
+      g['total'] = (g['total'] as num) + (t['amount'] as num);
+      g['entries'] = (g['entries'] as int) + 1;
+    }
+    return groups.values.map(ExpenseRow.fromMap).toList();
+  }
+
+  @override
+  Future<List<LedgerEntry>> fetchApprovedLedger({String? accountId, DateTime? to}) async {
+    await _delay();
+    return treasury
+        ._ledgerRows()
+        .where((l) => l['status'] == 'approved' && (accountId == null || l['account_id'] == accountId))
+        .where((l) => to == null || !DateTime.parse('${l['entry_date']}').isAfter(to))
+        .map(LedgerEntry.fromMap)
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  @override
+  Future<Map<String, List<Map<String, dynamic>>>> fetchExportTables() async {
+    _seed();
+    await _delay();
+    return {
+      'projects': projects._projects,
+      'units': projects._units,
+      'customers_view': sales._customers.map(sales._customerView).toList(),
+      'contracts_view': sales._contracts.map(sales._contractView).toList(),
+      'installments_view': sales._installments.map(sales._installmentView).toList(),
+      'payments': sales._payments,
+      'account_balances': treasury._accounts.map(treasury._balanceRow).toList(),
+      'ledger_view': treasury._ledgerRows(),
+      'parties_view': parties._parties.map(parties._partyView).toList(),
+      'claims': parties._claims.map((c) => {...c, 'net_amount': parties._net(c)}).toList(),
+      'profiles': [for (final e in _users.entries) {'id': e.key, 'full_name': e.value, 'role': e.key == 'u-reviewer' ? 'reviewer' : 'entry'}],
+    };
   }
 }

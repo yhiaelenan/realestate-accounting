@@ -7,6 +7,7 @@ import '../../../core/review_status.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../data/sales_models.dart';
+import '../data/sales_repository.dart';
 import '../logic/sales_cubits.dart';
 import '../../treasury/data/treasury_models.dart';
 import '../../treasury/data/treasury_repository.dart';
@@ -15,6 +16,18 @@ import 'receipt_pdf.dart';
 
 class ContractScreen extends StatefulWidget {
   const ContractScreen({super.key});
+
+  /// بتفتح العقد من أي مكان (الشاشة الرئيسية، التقارير...)
+  static Route<void> route(BuildContext context, String contractId) {
+    final repo = context.read<SalesRepository>();
+    final user = context.read<UserProfile>();
+    return MaterialPageRoute(
+      builder: (_) => MultiRepositoryProvider(
+        providers: [RepositoryProvider.value(value: repo), RepositoryProvider.value(value: user)],
+        child: BlocProvider(create: (_) => ContractCubit(repo, contractId)..load(), child: const ContractScreen()),
+      ),
+    );
+  }
 
   @override
   State<ContractScreen> createState() => _ContractScreenState();

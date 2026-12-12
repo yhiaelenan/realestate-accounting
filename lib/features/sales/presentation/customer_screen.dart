@@ -9,6 +9,9 @@ import '../../auth/data/user_profile.dart';
 import '../data/sales_models.dart';
 import '../data/sales_repository.dart';
 import '../logic/sales_cubits.dart';
+import '../../../core/share/file_share.dart';
+import '../../reports/presentation/reports_screen.dart' show runExport;
+import '../../reports/report_pdfs.dart';
 import 'contract_form_screen.dart';
 import 'contract_screen.dart';
 import 'customer_form_screen.dart';
@@ -69,6 +72,23 @@ class CustomerScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(c?.fullName ?? 'العميل'),
             actions: [
+              if (c != null)
+                IconButton(
+                  tooltip: 'كشف حساب PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () {
+                    final repo = context.read<SalesRepository>();
+                    final contracts = state.contracts.where((k) => k.status != ReviewStatus.rejected).toList();
+                    runExport(context, () async {
+                      final list = <ContractStatement>[];
+                      for (final k in contracts) {
+                        final r = await Future.wait([repo.fetchInstallments(k.id), repo.fetchPayments(k.id)]);
+                        list.add(ContractStatement(k, r[0] as List<Installment>, r[1] as List<Payment>));
+                      }
+                      return (await customerStatementPdf(c, list), 'statement-${c.fullName}.pdf', pdfMime);
+                    });
+                  },
+                ),
               if (c != null && (canEdit(user, c) || canDelete(user, c)))
                 PopupMenuButton<String>(
                   onSelected: (v) => v == 'edit' ? _edit(context, c) : _delete(context, c),

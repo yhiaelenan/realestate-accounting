@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
-  "build": 3,
+  "version": "1.0.3",
+  "build": 4,
   "apk_url": "https://github.com/yhiaelenan/realestate-accounting/raw/main/releases/agyad-accounting.apk",
-  "notes": "تصليح: الإيصال بيكتب الباقي على العميل وقت الإيصال ده. وتحسين الدخول بالإيميل."
+  "notes": "جديد: زرار تذكير واتساب للعملاء المتأخرين، و\"فكّر الكل\" في تقرير المتأخرات."
 }

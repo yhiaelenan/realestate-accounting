@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/formatters.dart';
 import '../../../core/permissions.dart';
 import '../../../core/review_status.dart';
+import '../../../core/whatsapp.dart';
 import '../../../core/widgets/cancel_approval.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
@@ -90,6 +91,27 @@ class _ContractScreenState extends State<ContractScreen> {
     }
   }
 
+  /// تذكير واتساب بكل الأقساط المتأخرة في العقد ده
+  Future<void> _remind(Contract k, List<Installment> all) async {
+    final late = all.where((i) => i.payState == PayState.late).toList();
+    if (late.isEmpty) return;
+    String? phone;
+    try {
+      phone = (await context.read<SalesRepository>().fetchCustomer(k.customerId)).phone;
+    } catch (_) {}
+    if (!mounted) return;
+    await openWhatsApp(
+      context,
+      phone,
+      reminderText(
+        customerName: k.customerName ?? '',
+        unitTitle: k.unitTitle,
+        projectName: k.projectName,
+        items: [for (final i in late) ReminderItem(i.seq, i.dueDate, i.amount - i.paid)],
+      ),
+    );
+  }
+
   Future<void> _share(Payment p, Contract k) async {
     try {
       await shareReceipt(p, k, all: context.read<ContractCubit>().state.payments);
@@ -163,7 +185,12 @@ class _ContractScreenState extends State<ContractScreen> {
                     const SizedBox(height: 8),
                     Card(
                       child: Column(children: [
-                        for (final i in unpaid) _InstallmentRow(installment: i, onCollect: i.collectable > 0 ? () => _collect(i) : null),
+                        for (final i in unpaid)
+                          _InstallmentRow(
+                            installment: i,
+                            onCollect: i.collectable > 0 ? () => _collect(i) : null,
+                            onRemind: i.payState == PayState.late ? () => _remind(k, state.installments) : null,
+                          ),
                         if (paidOnes.isNotEmpty)
                           TextButton.icon(
                             onPressed: () => setState(() => _showPaid = !_showPaid),
@@ -267,7 +294,8 @@ class _Stat extends StatelessWidget {
 class _InstallmentRow extends StatelessWidget {
   final Installment installment;
   final VoidCallback? onCollect;
-  const _InstallmentRow({required this.installment, this.onCollect});
+  final VoidCallback? onRemind;
+  const _InstallmentRow({required this.installment, this.onCollect, this.onRemind});
 
   @override
   Widget build(BuildContext context) {
@@ -290,13 +318,17 @@ class _InstallmentRow extends StatelessWidget {
         ].join(' • '),
         style: TextStyle(fontSize: 12, color: s == PayState.late ? s.color : Colors.black54),
       ),
-      trailing: onCollect == null
+      trailing: onCollect == null && onRemind == null
           ? (s == PayState.paid ? Icon(Icons.check_circle, color: s.color) : null)
-          : FilledButton.tonal(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
-              onPressed: onCollect,
-              child: const Text('تحصيل'),
-            ),
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              if (onRemind != null) WhatsAppButton(onPressed: onRemind!),
+              if (onCollect != null)
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(minimumSize: const Size(64, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  onPressed: onCollect,
+                  child: const Text('تحصيل'),
+                ),
+            ]),
     );
   }
 }

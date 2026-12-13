@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/errors.dart';
 import '../../../core/formatters.dart';
 import '../../../core/share/file_share.dart';
+import '../../../core/whatsapp.dart';
 import '../../../core/widgets/common.dart';
 import '../../auth/data/user_profile.dart';
 import '../../projects/data/projects_repository.dart';
@@ -224,12 +225,90 @@ class _LateReportScreenState extends State<LateReportScreen> {
 
   void _reload() => setState(() => _future = context.read<ReportsRepository>().fetchLate());
 
+  /// المتأخرات مجمّعة لكل عقد، الأكبر الأول
+  List<List<DueItem>> _groups(List<DueItem> items) {
+    final groups = <String, List<DueItem>>{};
+    for (final i in items) {
+      groups.putIfAbsent(i.contractId, () => []).add(i);
+    }
+    num sum(List<DueItem> g) => g.fold<num>(0, (s, i) => s + i.remaining);
+    return groups.values.toList()..sort((a, b) => sum(b).compareTo(sum(a)));
+  }
+
+  String _text(List<DueItem> g) => reminderText(
+        customerName: g.first.customerName,
+        unitTitle: g.first.unitTitle,
+        projectName: g.first.projectName,
+        items: [for (final i in g) ReminderItem(i.seq, i.dueDate, i.remaining)],
+      );
+
+  /// "فكّر الكل": واحد ورا التاني، والموظف بيدوس إرسال في الواتساب ويرجع
+  Future<void> _remindAll(List<List<DueItem>> groups) async {
+    final withPhone = groups.where((g) => whatsappNumber(g.first.phone) != null).toList();
+    final missing = groups.length - withPhone.length;
+    if (withPhone.isEmpty) {
+      showMessage(context, 'مفيش ولا عميل متأخر عنده رقم موبايل', error: true);
+      return;
+    }
+    for (var n = 0; n < withPhone.length; n++) {
+      final g = withPhone[n];
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text('تذكير ${n + 1} من ${withPhone.length}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(g.first.customerName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text('\u2066${g.first.phone}\u2069', style: const TextStyle(color: Colors.black54)),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFFF0FDF4), borderRadius: BorderRadius.circular(8)),
+                child: Text(_text(g), style: const TextStyle(fontSize: 13, height: 1.5)),
+              ),
+              if (n == 0 && missing > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('فيه $missing عميل متأخر من غير رقم، هيتعدّوا.', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, 'stop'), child: const Text('وقّف')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'skip'), child: const Text('تخطّي')),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(88, 40), backgroundColor: const Color(0xFF16A34A)),
+              onPressed: () => Navigator.pop(ctx, 'send'),
+              icon: const Icon(Icons.chat_rounded, size: 18),
+              label: const Text('افتح واتساب'),
+            ),
+          ],
+        ),
+      );
+      if (action == 'stop' || action == null) return;
+      if (action == 'send' && mounted) await openWhatsApp(context, g.first.phone, _text(g));
+    }
+    if (mounted) showMessage(context, 'خلصت التذكيرات ✓');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('المتأخرات'),
         actions: [
+          FutureBuilder<List<DueItem>>(
+            future: _future,
+            builder: (context, snap) => !snap.hasData || snap.data!.isEmpty
+                ? const SizedBox()
+                : TextButton.icon(
+                    onPressed: () => _remindAll(_groups(snap.data!)),
+                    icon: const Icon(Icons.chat_rounded, color: Color(0xFF16A34A)),
+                    label: const Text('فكّر الكل'),
+                  ),
+          ),
           FutureBuilder<List<DueItem>>(
             future: _future,
             builder: (context, snap) => IconButton(
@@ -272,6 +351,8 @@ class _LateReportScreenState extends State<LateReportScreen> {
                 for (final g in entries)
                   Card(
                     child: ListTile(
+                      contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+                      trailing: WhatsAppButton(onPressed: () => openWhatsApp(context, g.value.first.phone, _text(g.value))),
                       onTap: () async {
                         await Navigator.push(context, ContractScreen.route(context, g.value.first.contractId));
                         _reload();

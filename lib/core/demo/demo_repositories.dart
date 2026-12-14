@@ -742,13 +742,6 @@ class DemoTreasuryRepository implements TreasuryRepository {
         parties?._parties.firstWhere((p) => p['id'] == t['party_id'])['status'] != 'approved') {
       throw const NotAllowedException('اعتمد المقاول/المورد الأول');
     }
-    if (t['status'] == 'approved' && (kind == 'expense' || kind == 'transfer') && acc['kind'] == 'cash') {
-      final bal = (acc['opening_balance'] as num) + _sum(acc['id'] as String, 'approved') +
-          (ignoreId == null ? 0 : _ledgerRows().where((l) => l['id'] == ignoreId && l['account_id'] == acc['id'] && l['status'] == 'approved').fold<num>(0, (s, l) => s - (l['signed_amount'] as num)));
-      if (bal - (t['amount'] as num) < 0) {
-        throw NotAllowedException('رصيد الخزنة مش كفاية (الرصيد ${bal.toStringAsFixed(2)})');
-      }
-    }
   }
 
   Map<String, dynamic> _normalize(Map<String, dynamic> d) => {...d, if (d.containsKey('amount')) 'amount': num.parse('${d['amount']}')};
@@ -828,15 +821,6 @@ class DemoTreasuryRepository implements TreasuryRepository {
       ..['status'] = 'rejected'
       ..['reject_reason'] = 'اتلغى بعد الاعتماد: ${reason.trim()}'
       ..['cancelled_at'] = DateTime.now().toIso8601String();
-    for (final a in _accounts.where((a) => affected.contains(a['id']) && a['kind'] == 'cash')) {
-      final bal = _balanceRow(a)['balance'] as num;
-      if (bal < 0) {
-        row
-          ..clear()
-          ..addAll(before);
-        throw NotAllowedException('مينفعش تلغي: رصيد ${a['name']} (${bal.toStringAsFixed(2)}) هيبقى بالسالب. سجّل الحركة العكسية الأول أو حوّل فلوس للخزنة');
-      }
-    }
   }
 
   @override

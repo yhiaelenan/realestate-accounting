@@ -17,7 +17,9 @@ const _role = {'entry': 'مدخل بيانات', 'reviewer': 'مراجع'};
 
 /// بيحوّل الجداول لملف Excel مقروء بالعربي (أسماء بدل الأرقام التعريفية)
 Uint8List buildExportWorkbook(Map<String, List<Map<String, dynamic>>> t) {
-  List<Map<String, dynamic>> rows(String k) => t[k] ?? const [];
+  // الحركات اللي اتلغى اعتمادها (اتعملها استرجاع) مبتطلعش في الملف
+  List<Map<String, dynamic>> rows(String k) =>
+      (t[k] ?? const <Map<String, dynamic>>[]).where((r) => r['cancelled_at'] == null && !'${r['reject_reason'] ?? ''}'.startsWith('اتلغى بعد الاعتماد')).toList();
   Map<String, Map<String, dynamic>> byId(String k) => {for (final r in rows(k)) '${r['id']}': r};
 
   final users = {for (final r in rows('profiles')) '${r['id']}': r['full_name']};

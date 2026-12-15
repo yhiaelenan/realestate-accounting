@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
-  "build": 5,
+  "version": "1.0.5",
+  "build": 6,
   "apk_url": "https://github.com/yhiaelenan/realestate-accounting/raw/main/releases/agyad-accounting.apk",
-  "notes": "جديد: تقرير \"الفلوس اللي دخلت\" في التقارير: إجمالي التحصيلات والإيرادات لأي فترة، مقسّم حسب النوع والخزنة والشهر."
+  "notes": "ملف الـ Excel مبقاش فيه الحركات اللي اتلغى اعتمادها."
 }

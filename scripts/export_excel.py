@@ -82,7 +82,12 @@ def build(db_url: str, path: str) -> dict:
         tables = [r[0] for r in cur.fetchall() if r[0] not in SKIP]
         tables.sort(key=lambda t: (ORDER.index(t) if t in ORDER else 99, t))
         for t in tables:
-            cur.execute(f'select * from public."{t}" order by 1')
+            cur.execute(
+                "select 1 from information_schema.columns where table_schema = 'public' "
+                "and table_name = %s and column_name = 'cancelled_at'", (t,))
+            # الحركات اللي اتلغى اعتمادها (اتعملها استرجاع) مبتطلعش في الملف
+            where = " where cancelled_at is null" if cur.fetchone() else ""
+            cur.execute(f'select * from public."{t}"{where} order by 1')
             cols = [d.name for d in cur.description]
             rows = cur.fetchall()
             ws = wb.create_sheet(SHEET_NAMES.get(t, t)[:31])

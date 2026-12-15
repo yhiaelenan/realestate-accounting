@@ -18,6 +18,7 @@ import '../data/reports_models.dart';
 import '../data/reports_repository.dart';
 import '../excel_export.dart';
 import '../report_pdfs.dart';
+import 'income_report_screen.dart';
 
 /// بيعمل الملف ويبعته، ومعاه رسالة "بيجهّز" وخطأ مفهوم لو فشل
 Future<void> runExport(BuildContext context, Future<(Uint8List, String, String)> Function() make) async {
@@ -64,6 +65,7 @@ class ReportsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          tile(Icons.savings_outlined, 'الفلوس اللي دخلت', 'إجمالي التحصيلات والإيرادات لأي فترة', () => Navigator.push(context, IncomeReportScreen.route(context))),
           tile(Icons.warning_amber_rounded, 'المتأخرات', 'كل الأقساط المتأخرة ومين عليه كام', () => Navigator.push(context, LateReportScreen.route(context))),
           tile(Icons.account_balance_wallet_outlined, 'كشف الخزنة', 'الداخل والخارج ورصيد أول وآخر المدة لفترة', () => _treasury(context)),
           tile(Icons.apartment_outlined, 'تقرير المشاريع', 'المبيعات والمحصّل والمصروف لكل مشروع وحسب البند', () {
